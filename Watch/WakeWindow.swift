@@ -9,12 +9,18 @@ struct WakeWindowApp: App {
 }
 
 struct Home: View {
+    private enum Attempt: Equatable { case add, enable(UUID) }
+    @State private var rejected: Attempt?
+    @State private var travel: CGFloat = 0
+    @State private var accessAlert = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var alarm = Alarm.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var editing: WakeWindow?
     @State private var playedTap = false
     var body: some View {
         NavigationStack {
+          ScrollViewReader { scroll in
             List {
                 Section {
                     ForEach(alarm.windows) { window in
@@ -32,19 +38,42 @@ struct Home: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Edit window from " + clock(window.start) + " to " + clock(window.end))
-                            Toggle("Enable window", isOn: Binding(get: { alarm.isOn(window) },
-                                                                  set: { alarm.setWindow(window, enabled: $0) }))
+                            if !alarm.isOn(window) && (!alarm.healthConnection.canArm || rejected == .enable(window.id)) {
+                                Button { reject(.enable(window.id)) } label: {
+                                    AccessSwitch(travel: rejected == .enable(window.id) ? travel : 0)
+                                }.buttonStyle(.plain)
+                                .accessibilityLabel("Enable window")
+                                .accessibilityValue("Off")
+                                .simultaneousGesture(DragGesture(minimumDistance: 8).onEnded { value in
+                                    if abs(value.translation.width) > abs(value.translation.height) { reject(.enable(window.id)) }
+                                })
+                            } else {
+                              Toggle("Enable window", isOn: Binding(get: { alarm.isOn(window) }, set: { enabled in
+                                  Task {
+                                      await alarm.setWindow(window, enabled: enabled)
+                                      if enabled && !alarm.healthConnection.canArm { reject(.enable(window.id)) }
+                                  }
+                              }))
                                 .labelsHidden().toggleStyle(.switch).tint(.green)
                                 .accessibilityLabel("Alarm from " + clock(window.start) + " to " + clock(window.end))
                                 .disabled(!alarm.healthConnection.allowsSwitch(isOn: alarm.isOn(window), anotherAlarmActive: alarm.current?.closed == false))
+                            }
                         }
                     }
                 } header: {
                     HStack {
                         Text("Wake windows")
                         Spacer()
-                        Button { editing = WakeWindow(start: 425, end: 450) } label: {
-                            Image(systemName: "plus.circle.fill").font(.title3).frame(minWidth: 42, minHeight: 40)
+                        Button {
+                            guard alarm.healthConnection.canArm else { reject(.add); return }
+                            Task {
+                                await alarm.checkHealth()
+                                if alarm.healthConnection.canArm { editing = WakeWindow(start: 425, end: 450) }
+                                else { reject(.add) }
+                            }
+                        } label: {
+                            if rejected == .add { AccessSwitch(travel: travel) }
+                            else { Image(systemName: "plus.circle.fill").font(.title3).frame(minWidth: 42, minHeight: 40) }
                         }.buttonStyle(.plain).foregroundStyle(.green).accessibilityLabel("Add window")
                     }
                 }
@@ -79,9 +108,12 @@ struct Home: View {
                 }
                 Section {
                     Toggle("Alarm sound", isOn: $alarm.alarmSound).tint(.green)
+                    if alarm.alarmSound && !alarm.audibleNotificationsReady {
+                        Button("Allow alarm sound") { Task { await alarm.checkSoundPermission(prompt: true) } }
+                    }
                     Button {
                         WKInterfaceDevice.current().play(.notification)
-                        alarm.playChime(repeats: 0)
+                        alarm.requestAlarmSound()
                         playedTap = true
                     } label: {
                         Label(playedTap ? "Play again" : "Preview alert", systemImage: "hand.tap")
@@ -90,7 +122,9 @@ struct Home: View {
                 if alarm.current?.closed != false {
                     NavigationLink("Daytime test") {
                         List {
-                            Text("Wear the watch, start the test and lower your wrist. Expect a tap in two minutes.")
+                            Text("Wear your watch, start a test and lower your wrist.")
+                            Button("Start 1-minute test") { alarm.startMeasurement(baseline: false, minutes: 1) }
+                                .disabled(alarm.current?.closed == false)
                             Button("Start 2-minute test") { alarm.startMeasurement(baseline: false) }
                                 .disabled(alarm.current?.closed == false)
                         }.navigationTitle("Daytime test")
@@ -106,48 +140,109 @@ struct Home: View {
                 if alarm.healthConnection.canArm {
                     Section("Sleep & heart access") {
                         Label("Connected", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
+                            .id("health-access")
                     }
                 } else { HealthAccessRow() }
 
             }.navigationTitle("Smart Wake")
              .toolbarTitleDisplayMode(.inline)
-             .sheet(item: $editing) { window in WindowEditor(draft: window) }
+             .sheet(item: $editing) { window in WindowEditor(draft: window, accessLost: { reject(.add) }) }
+             .task(id: rejected) {
+                 guard rejected != nil else { return }
+                 do {
+                     try await Task.sleep(for: .milliseconds(30))
+                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { travel = 0.85 }
+                     try await Task.sleep(for: .milliseconds(230))
+                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { travel = 0 }
+                     try await Task.sleep(for: .milliseconds(170))
+                     accessAlert = true
+                     rejected = nil
+                 } catch { travel = 0 }
+             }
+             .alert("Connect Health first", isPresented: $accessAlert) {
+                 Button("OK") {
+                     Task { @MainActor in
+                         try? await Task.sleep(for: .milliseconds(250))
+                         withAnimation(reduceMotion ? nil : .easeInOut) { scroll.scrollTo("health-access", anchor: .center) }
+                     }
+                 }
+             } message: {
+                 Text("Connect Sleep and Heart Rate before adding or turning on a wake window.")
+             }
              .onChange(of: scenePhase, initial: true) { _, phase in
                  if phase == .active {
                      #if DEBUG
                      alarm.startRequestedDaytimeTest()
                      #endif
                      Task { await alarm.checkHealth() }
+                     Task { await alarm.checkSoundPermission(prompt: false) }
                  }
              }
+          }
         }
+    }
+    private func reject(_ attempt: Attempt) {
+        guard rejected == nil, !accessAlert else { return }
+        travel = 0
+        rejected = attempt
+    }
+}
+
+private struct AccessSwitch: View {
+    let travel: CGFloat
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(Color.gray.opacity(0.4))
+            Capsule().fill(.green).opacity(Double(travel))
+            Circle().fill(.white).padding(2).offset(x: 18 * travel)
+                .frame(width: 26, height: 26)
+        }.frame(width: 44, height: 26)
+         .frame(minHeight: 40).contentShape(Rectangle())
     }
 }
 
 private struct HealthAccessRow: View {
     @ObservedObject var alarm = Alarm.shared
+    @State private var checkedAt: Date?
 
     var body: some View {
         Section("Sleep & heart access") {
             if alarm.healthConnection == .checking {
-                HStack { ProgressView(); Text("Checking access…") }
-            } else {
+                HStack { ProgressView(); Text("Checking readings…") }.id("health-access")
+            } else if alarm.healthConnection == .needsConnection {
                 Button {
                     Task { await alarm.checkHealth(requestAccess: true) }
-                } label: {
-                    Label(alarm.healthConnection == .needsConnection ? "Connect" : "Check again", systemImage: "heart.fill")
-                }
-                .buttonStyle(.borderedProminent).tint(.blue)
-                if case let .readings(sleep, pulse) = alarm.healthConnection {
-                    if !sleep { Text("No watch sleep stages in 30 days. Check Sleep access and wear your watch for sleep.").font(.footnote) }
-                    if !pulse { Text("No pulse in 15 min. Check Heart Rate access and take a reading on your watch.").font(.footnote) }
-                    NavigationLink("Access help") {
-                        Text("On iPhone, open Health, tap your profile, then Apps and Smart Wake. Allow Sleep and Heart Rate, then tap Check again on your watch.").font(.footnote).padding()
+                } label: { Label("Connect", systemImage: "heart.fill") }
+                .buttonStyle(.borderedProminent).tint(.blue).id("health-access")
+                Text("Allow Sleep and Heart Rate on the next screen.").font(.footnote)
+            } else {
+                NavigationLink("Permission steps") {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("On your watch").font(.headline)
+                            Text("Open Settings → Health → Apps → Smart Wake.")
+                            Text("Turn on Sleep and Heart Rate, then reopen Smart Wake.")
+                            Text("On iPhone").font(.headline)
+                            Text("Open Health → profile → Apps → Smart Wake.")
+                        }.font(.footnote).padding(.horizontal)
+                    }.navigationTitle("Health access")
+                }.id("health-access")
+                Button("Check readings") {
+                    Task {
+                        await alarm.checkHealth()
+                        checkedAt = Date()
                     }
+                }
+                if case let .readings(sleep, pulse) = alarm.healthConnection {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(sleep ? "Sleep stages found" : "No sleep stages in 30 days", systemImage: sleep ? "checkmark.circle" : "clock")
+                        Label(pulse ? "Recent pulse found" : "No pulse in 15 min", systemImage: pulse ? "checkmark.circle" : "clock")
+                        if let checkedAt { Text("Checked " + checkedAt.formatted(.dateTime.hour().minute().second())).foregroundStyle(.secondary) }
+                    }.font(.footnote)
+                    if !sleep { Text("If Sleep is allowed, wear your watch for a night with sleep tracking on.").font(.footnote) }
+                    if !pulse { Text("If Heart Rate is allowed, take a reading in the watch’s Heart Rate app.").font(.footnote) }
                 } else if case let .unavailable(message) = alarm.healthConnection {
                     Text(message).font(.footnote)
-                } else {
-                    Text("Connect Health to turn on a wake window.").font(.footnote)
                 }
             }
         }
@@ -158,6 +253,7 @@ struct WindowEditor: View {
     @ObservedObject var alarm = Alarm.shared
     @Environment(\.dismiss) private var dismiss
     @State var draft: WakeWindow
+    let accessLost: () -> Void
     var body: some View {
         NavigationStack {
             List {
@@ -169,7 +265,15 @@ struct WindowEditor: View {
                 else {
                     let valid = Trial.bounds(from: draft.start, to: draft.end, now: Date()) != nil
                     if !valid { Text("Choose a window 1–28 minutes wide.") }
-                    Button("Save window") { alarm.saveWindow(draft); dismiss() }.disabled(!valid)
+                    Button("Save window") {
+                        Task {
+                            let isNew = !alarm.windows.contains(where: { $0.id == draft.id })
+                            if isNew { await alarm.checkHealth() }
+                            let saved = alarm.saveWindow(draft)
+                            dismiss()
+                            if !saved && isNew && !alarm.healthConnection.canArm { accessLost() }
+                        }
+                    }.disabled(!valid)
                     if alarm.windows.contains(where: { $0.id == draft.id }) {
                         Button("Delete window", role: .destructive) { alarm.removeWindow(draft); dismiss() }
                     }
@@ -334,6 +438,9 @@ struct Results: View {
                     }
                     if let error = n.stageError { Text(error) }
                     if let played = n.chimeStarted { Text(played ? "Chime playback started" : "Chime could not start") }
+                    if let requested = n.soundNotificationRequested {
+                        Text(requested ? "Sound notification requested" : "Sound notification unavailable")
+                    }
                     if let pulse = n.pulseAtAlarm {
                         if let age = pulse.ageSeconds {
                             Text(String(format: "Heart rate at tap · last reading %.0f min ago", age/60))

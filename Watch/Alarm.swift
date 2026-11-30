@@ -1,9 +1,9 @@
 import SwiftUI
 import WatchKit
 import HealthKit
-import AVFAudio
+import UserNotifications
 
-final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate, AVAudioPlayerDelegate {
+final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate {
     static let shared = Alarm()
     @Published private(set) var nights: [Night] = []
     @Published var notice = ""
@@ -16,73 +16,48 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
     @Published var alarmSound = UserDefaults.standard.object(forKey: "smartwake.alarmSound") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(alarmSound, forKey: "smartwake.alarmSound")
-            if !alarmSound { stopChime() }
         }
     }
-    private var chime: AVAudioPlayer?
-    private var soundRequest: UUID?
+    @Published private(set) var audibleNotificationsReady = false
 
-    func playChime(repeats: Int, for night: Night? = nil) {
+    @MainActor @discardableResult
+    func checkSoundPermission(prompt: Bool) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        var settings = await center.notificationSettings()
+        if prompt && settings.authorizationStatus == .notDetermined {
+            do { _ = try await center.requestAuthorization(options: [.alert, .sound]) }
+            catch { notice = error.localizedDescription }
+            settings = await center.notificationSettings()
+        }
+        audibleNotificationsReady = settings.authorizationStatus == .authorized && settings.soundSetting == .enabled
+        if prompt && !audibleNotificationsReady { notice = "Allow notifications and sounds for Smart Wake in Settings." }
+        return audibleNotificationsReady
+    }
+
+    func requestAlarmSound(for night: Night? = nil) {
         guard alarmSound else { return }
-        let request = UUID()
-        soundRequest = request
-        let audio = AVAudioSession.sharedInstance()
-        do {
-            try audio.setCategory(.playback, mode: .default, policy: .default, options: [.mixWithOthers])
-            audio.activate(options: []) { active, error in
-                DispatchQueue.main.async {
-                    guard self.soundRequest == request else {
-                        if active && self.soundRequest == nil { try? audio.setActive(false) }
-                        return
-                    }
-                    var started = false
-                    do {
-                        if let error { throw error }
-                        if active, let url = Bundle.main.url(forResource: "WakeChime", withExtension: "wav") {
-                            let player = try AVAudioPlayer(contentsOf: url)
-                            player.numberOfLoops = repeats
-                            player.delegate = self
-                            self.chime = player
-                            started = player.play()
-                        }
-                    } catch {
-                        #if DEBUG
-                        print("Chime activation or playback failed:", error)
-                        #endif
-                    }
-                    self.recordSound(started, for: night)
-                    if !started { self.stopChime() }
-                }
+        Task { @MainActor in
+            let available = await checkSoundPermission(prompt: night == nil)
+            if let night, current?.id != night.id || current?.closed != false { return }
+            guard alarmSound else { return }
+            var submitted = false
+            if available {
+                let content = UNMutableNotificationContent()
+                content.title = "Smart Wake"
+                content.body = night == nil ? "Alert preview" : (night?.diagnostic == nil ? "Time to wake up." : "Daytime alarm test.")
+                content.sound = .default
+                do {
+                    try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: night?.id.uuidString ?? "smartwake.preview", content: content, trigger: nil))
+                    submitted = true
+                } catch { notice = "Alarm sound unavailable." }
             }
-        } catch {
+            if let night { update(night.id) { $0.soundNotificationRequested = submitted } }
             #if DEBUG
-            print("Chime category failed:", error)
+            print("Watch accepted sound notification = " + String(submitted)); fflush(stdout)
             #endif
-            recordSound(false, for: night)
-            stopChime()
         }
     }
 
-    private func recordSound(_ started: Bool, for night: Night?) {
-        if let night { update(night.id) { $0.chimeStarted = started } }
-        #if DEBUG
-        print("Chime started = " + String(started)); fflush(stdout)
-        #endif
-    }
-    private func stopChime() {
-        guard soundRequest != nil else { return }
-        soundRequest = nil
-        chime?.stop()
-        chime = nil
-        try? AVAudioSession.sharedInstance().setActive(false)
-    }
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        guard chime === player else { return }
-        stopChime()
-        #if DEBUG
-        print("Chime playback finished, success = " + String(flag)); fflush(stdout)
-        #endif
-    }
     @Published private(set) var healthConnection = HealthConnection.needsConnection
     @Published private(set) var recentSleep: [SleepBand] = []
     private var pulseQuery: HKAnchoredObjectQuery?
@@ -100,8 +75,17 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
     func startRequestedDaytimeTest() {
         guard requestedDaytimeTest else { return }
         requestedDaytimeTest = false
-        if current?.diagnostic == "2-minute test", current?.fired != nil, current?.closed == false { finish("Completed daytime test") }
-        startMeasurement(baseline: false)
+        if current?.diagnostic?.hasSuffix("-minute test") == true, current?.fired != nil, current?.closed == false { finish("Completed daytime test") }
+        Task { @MainActor in
+            if ProcessInfo.processInfo.arguments.contains("SmartWakeSoundTest") {
+                guard await checkSoundPermission(prompt: true) else {
+                    print("Sound test needs notification permission."); fflush(stdout)
+                    return
+                }
+            }
+            let minutes = ProcessInfo.processInfo.arguments.contains("SmartWakeOneMinute") ? 1 : 2
+            startMeasurement(baseline: false, minutes: minutes)
+        }
     }
     #endif
 
@@ -182,16 +166,17 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
         if let test = diagnostics.last, !test.closed { return test }
         return nights.last
     }
-    func startMeasurement(baseline: Bool) {
+    func startMeasurement(baseline: Bool, minutes: Int = 2) {
+        guard (1...2).contains(minutes) else { return }
         guard !unreadable, session == nil, current?.closed != false else { return }
         let now = Date()
-        let deadline = now.addingTimeInterval(120)
+        let deadline = now.addingTimeInterval(Double(minutes * 60))
         let test = Night(block: -1, arm: .fixed, earliest: now, latest: deadline,
                          allowance: 0, armedAt: now, batteryStart: battery(),
-                         diagnostic: baseline ? "Battery baseline" : "2-minute test")
+                         diagnostic: baseline ? "Battery baseline" : String(minutes) + "-minute test")
         diagnostics.append(test)
         save()
-        notice = baseline ? "Record the end level here when you wake. Use your usual alarm." : "Lower your wrist. Expect a tap in two minutes."
+        notice = baseline ? "Record the end level here when you wake. Use your usual alarm." : "Lower your wrist until the alarm."
         if !baseline { schedule(at: deadline.addingTimeInterval(-30)) }
         #if DEBUG
         if !baseline { print("Daytime test scheduled. Deadline \(deadline.ISO8601Format())."); fflush(stdout) }
@@ -219,11 +204,15 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
     private func persistWindows() {
         if let data = try? JSONEncoder().encode(windows) { UserDefaults.standard.set(data, forKey: windowsKey) }
     }
-    func saveWindow(_ window: WakeWindow) {
-        guard !unreadable, !isOn(window) else { return }
+    @discardableResult func saveWindow(_ window: WakeWindow) -> Bool {
+        guard !unreadable, !isOn(window) else { return false }
         if let index = windows.firstIndex(where: { $0.id == window.id }) { windows[index] = window }
-        else { windows.append(window) }
+        else {
+            guard healthConnection.canArm else { return false }
+            windows.append(window)
+        }
         persistWindows()
+        return true
     }
     func removeWindow(_ window: WakeWindow) {
         guard !unreadable, !isOn(window) else { return }
@@ -233,11 +222,11 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
     func isOn(_ window: WakeWindow) -> Bool {
         current?.windowID == window.id && current?.closed == false
     }
-    @MainActor func setWindow(_ window: WakeWindow, enabled: Bool) {
+    @MainActor func setWindow(_ window: WakeWindow, enabled: Bool) async {
         guard enabled != isOn(window) else { return }
         if enabled {
             guard healthConnection.canArm else { return }
-            Task { await checkHealth(enabling: window) }
+            await checkHealth(enabling: window)
         }
         else {
             let benchmark = current?.arm == .benchmark
@@ -289,7 +278,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
         guard object === session, timer == nil, let n = current, !n.closed,
               n.arm != .benchmark, n.fired == nil else { return }
         #if DEBUG
-        if n.diagnostic == "2-minute test" { print("Daytime test runtime started."); fflush(stdout) }
+        if n.diagnostic?.hasSuffix("-minute test") == true { print("Daytime test runtime started."); fflush(stdout) }
         #endif
         if Date() > n.latest.addingTimeInterval(60) { finish("Missed window"); return }
         let now = Date()
@@ -325,9 +314,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
         guard let why = Trigger.decide(n, at: now, core: core) else { return }
         let requested = Date()
         object.notifyUser(hapticType: .notification, repeatHandler: nil)
-        playChime(repeats: 2, for: n)
+        requestAlarmSound(for: n)
         #if DEBUG
-        if n.diagnostic == "2-minute test" {
+        if n.diagnostic?.hasSuffix("-minute test") == true {
             print("Daytime test requested wrist alert \(requested.timeIntervalSince(n.latest)) seconds from deadline.")
             fflush(stdout)
         }
@@ -423,7 +412,6 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
         isWatchSample(sample) && sample.value != HKCategoryValueSleepAnalysis.inBed.rawValue
     }
     func finish(_ reason: String) {
-        stopChime()
         stopSampling()
         if let n = current { update(n.id) { $0.closed = true; if $0.reason == nil { $0.reason = reason } } }
         let old = session
@@ -435,7 +423,6 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
     }
     func extendedRuntimeSession(_ object: WKExtendedRuntimeSession, didInvalidateWith reason: WKExtendedRuntimeSessionInvalidationReason, error: Error?) {
         guard session === object else { return }
-        stopChime()
         stopSampling()
         session = nil
         if let n = current {
@@ -445,6 +432,10 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate,
     }
 }
 
-final class Delegate: NSObject, WKApplicationDelegate {
+final class Delegate: NSObject, WKApplicationDelegate, UNUserNotificationCenterDelegate {
+    func applicationDidFinishLaunching() { UNUserNotificationCenter.current().delegate = self }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.sound]
+    }
     func handle(_ extendedRuntimeSession: WKExtendedRuntimeSession) { Alarm.shared.restore(extendedRuntimeSession) }
 }

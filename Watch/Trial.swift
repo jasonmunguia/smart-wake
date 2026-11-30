@@ -90,6 +90,7 @@ struct Night: Identifiable, Codable {
     var stageError: String?
     var pulseAtAlarm: PulseSnapshot?
     var chimeStarted: Bool?
+    var soundNotificationRequested: Bool?
     var diagnostic: String?
     var fired: Date?
     var reason: String?
