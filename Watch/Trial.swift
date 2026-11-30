@@ -10,11 +10,34 @@ struct WakeWindow: Identifiable, Codable, Equatable {
     var end: Int
 }
 
+enum HealthConnection: Equatable {
+    case needsConnection, checking
+    case readings(sleep: Bool, recentPulse: Bool)
+    case unavailable(String)
+
+    var canArm: Bool { self == .readings(sleep: true, recentPulse: true) }
+
+    func allowsSwitch(isOn: Bool, anotherAlarmActive: Bool) -> Bool {
+        isOn || (canArm && !anotherAlarmActive)
+    }
+}
+
 struct SleepBand: Equatable, Identifiable {
     let start: Date
     let end: Date
     let stage: String
     var id: Date { start }
+
+    // Input is the ordered, nonoverlapping stage timeline. An hour-long
+    // gap separates episodes, consistent with the observed-sleep summary.
+    static func latestEpisode(in timeline: [Self]) -> [Self] {
+        guard let lastSleep = timeline.lastIndex(where: { ["Deep", "Core", "REM"].contains($0.stage) }) else { return [] }
+        var first = lastSleep
+        while first > 0, timeline[first].start.timeIntervalSince(timeline[first-1].end) < 3600 { first -= 1 }
+        var last = lastSleep
+        while last + 1 < timeline.count, timeline[last+1].start.timeIntervalSince(timeline[last].end) < 3600 { last += 1 }
+        return Array(timeline[first...last])
+    }
 
     // Merge duplicates and leave gaps wherever sources disagree.
     static func timeline(_ samples: [Self], from start: Date, to end: Date) -> [Self] {
@@ -66,6 +89,7 @@ struct Night: Identifiable, Codable {
     var freshestStageSeconds: Double?
     var stageError: String?
     var pulseAtAlarm: PulseSnapshot?
+    var chimeStarted: Bool?
     var diagnostic: String?
     var fired: Date?
     var reason: String?

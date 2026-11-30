@@ -1,16 +1,24 @@
 # Smart Wake
 
-A standalone, local-only Apple Watch experiment for one person. Choose an earliest and latest wake time, 1–28 minutes apart. The app assigns one night at a time. Nothing runs until you arm it.
+A standalone, local-only Apple Watch experiment for one person. Choose an earliest and latest wake time, 1–28 minutes apart. The app assigns one night at a time. Alarm sessions run only when you arm a window or start a daytime test.
 
 ## First test on your watch
 
 Open `WakeWindow.xcodeproj` in Xcode. Select the WakeWindow target, choose your team under Signing & Capabilities and use a unique bundle identifier for your own copy. Select your development-paired watch and run. The app requires watchOS 10 or later. On the watch, open **Daytime test → Start 2-minute test**, lower your wrist and check that you feel the tap. Keep your usual Clock alarm at the deadline during trials.
 
+## Connect and preview
+
+Scroll to **Sleep & heart access** at the bottom of the watch app, tap **Connect** and allow Sleep and Heart Rate. Smart Wake checks for readable watch sleep stages from the last 30 days and a pulse from the last 15 minutes. It checks again before arming. If either is missing, alarm switches stay off and the watch shows which reading is needed. To review permissions, open your profile in the iPhone Health app and select Smart Wake under Apps. On a new watch, record a night of sleep first. The daytime test works before connecting. HealthKit keeps read-permission choices private, and a successful check cannot predict overnight delivery. [Apple’s HealthKit authorization guide](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data)
+
+Wake windows appear first. The Results row below them previews the entire episode in a sleep-stage strip. When no stages are available, the chart displays a labeled sample night. Tap it for the full chart. Before your first trial night, the app can display an earlier watch-recorded episode. Alarm markers appear only for recorded alarm times.
+
+**Alarm sound** adds a short, repeating chime to the wrist alert on Adaptive, Fixed and daytime tests. Use **Preview alert** to try it at the current volume. Sound playback can be muted, interrupted or routed to another output. An armed Smart Wake alarm runs on the watch independently of the iPhone and Mac.
+
 ## Each evening
 
 1. Choose the earliest time you are willing to wake and the latest time you need the alarm. Arm before falling asleep. Bedtime can vary. Keep a separate Apple Clock backup at the latest time.
-2. Tap a time range to edit its bounds, or choose **Add window**. Switch on the window for the next wake-up. One trial window can be active at a time. Switching it off before the deadline and rearming reuses the assigned condition. Each three-night block draws Adaptive, Fixed, and AutoSleep once in random order. Skipped or failed assignments stay in history.
-3. Open **Sleep & heart access** to grant read access. Within the portion of the window selected for that trial, **Adaptive** can wake you after 30 seconds of unambiguous Apple Watch Core sleep ending within the past 30 seconds, regardless of total sleep duration. The alarm waits until the deadline if a qualifying stage never arrives. **Fixed** requests the same alert at the deadline. Overnight stage availability is unverified.
+2. Tap a time range to edit its bounds, or tap **+** next to Wake windows. Switch on the window for the next wake-up. The row shows its assigned alarm. One trial window can be active at a time. Switching it off before the deadline and rearming reuses the assigned condition. Each three-night block draws Adaptive, Fixed, and AutoSleep once in random order. Skipped or failed assignments stay in history.
+3. Within the portion of the window selected for that trial, **Adaptive** can wake you after 30 seconds of unambiguous Apple Watch Core sleep ending within the past 30 seconds, regardless of total sleep duration. The alarm waits until the deadline if a qualifying stage never arrives. **Fixed** requests the same alert at the deadline. Overnight stage availability is unverified.
 4. On **AutoSleep** nights, Smart Wake stays silent. Set the same final time and window in AutoSleep, enable Light Sleep and turn Arousal off. The next morning enter the actual alarm time. Leave AutoSleep's alarm off on the other two nights. There is no integration with AutoSleep's private data.
 5. Rate grogginess within 30 minutes and note whether the assigned alarm woke you. Take the optional five-tap reaction check at a consistent interval after waking. Log daytime sleepiness 4–12 hours later. This brief reaction check has no clinical validation.
 

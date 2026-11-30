@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		3E52D496C6D14B85A0000001 /* WakeChime.wav in Resources */ = {isa = PBXBuildFile; fileRef = 3E52D496C6D14B85A0000002 /* WakeChime.wav */; };
 		448D9BB91E041A3BC080A74F /* Trial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454159A3CEEFE8CA669D4E52 /* Trial.swift */; };
 		7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7243DDE1FEF728BACF248126 /* WakeWindow.swift */; };
 		BDA1F962394DF18703E11A45 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
@@ -14,6 +15,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		3E52D496C6D14B85A0000002 /* WakeChime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = WakeChime.wav; sourceTree = "<group>"; };
 		0F7ADEBCEB2721EB473CD901 /* WakeWindow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WakeWindow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		454159A3CEEFE8CA669D4E52 /* Trial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Trial.swift; sourceTree = "<group>"; };
 		7243DDE1FEF728BACF248126 /* WakeWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeWindow.swift; sourceTree = "<group>"; };
@@ -37,6 +39,7 @@
 			isa = PBXGroup;
 			children = (
 				8FB624C78B3E57AAF389A80D /* Alarm.swift */,
+				3E52D496C6D14B85A0000002 /* WakeChime.wav */,
 				454159A3CEEFE8CA669D4E52 /* Trial.swift */,
 				7243DDE1FEF728BACF248126 /* WakeWindow.swift */,
 			);
@@ -131,6 +134,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3E52D496C6D14B85A0000001 /* WakeChime.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

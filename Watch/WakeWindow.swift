@@ -10,12 +10,13 @@ struct WakeWindowApp: App {
 
 struct Home: View {
     @ObservedObject var alarm = Alarm.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var editing: WakeWindow?
     @State private var playedTap = false
     var body: some View {
         NavigationStack {
             List {
-                Section("Wake windows") {
+                Section {
                     ForEach(alarm.windows) { window in
                         HStack(spacing: 4) {
                             Button {
@@ -24,6 +25,9 @@ struct Home: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(clock(window.start)).font(.headline)
                                     Text("to " + clock(window.end)).font(.caption).foregroundStyle(.secondary)
+                                    if alarm.isOn(window), let arm = alarm.current?.arm {
+                                        Text(arm == .benchmark ? "Set in AutoSleep" : arm.rawValue).font(.caption2)
+                                    }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .buttonStyle(.plain)
@@ -32,13 +36,24 @@ struct Home: View {
                                                                   set: { alarm.setWindow(window, enabled: $0) }))
                                 .labelsHidden().toggleStyle(.switch).tint(.green)
                                 .accessibilityLabel("Alarm from " + clock(window.start) + " to " + clock(window.end))
-                                .disabled(!alarm.isOn(window) && alarm.current?.closed == false)
+                                .disabled(!alarm.healthConnection.allowsSwitch(isOn: alarm.isOn(window), anotherAlarmActive: alarm.current?.closed == false))
                         }
                     }
-                    Button { editing = WakeWindow(start: 425, end: 450) }
-                        label: { Label("Add window", systemImage: "plus") }
+                } header: {
+                    HStack {
+                        Text("Wake windows")
+                        Spacer()
+                        Button { editing = WakeWindow(start: 425, end: 450) } label: {
+                            Image(systemName: "plus.circle.fill").font(.title3).frame(minWidth: 42, minHeight: 40)
+                        }.buttonStyle(.plain).foregroundStyle(.green).accessibilityLabel("Add window")
+                    }
                 }
-                NavigationLink { Results() } label: { Label("Results", systemImage: "chart.xyaxis.line") }
+                NavigationLink { Results() } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("Results", systemImage: "chart.xyaxis.line")
+                        LatestSleep(compact: true)
+                    }
+                }
                 if let n = alarm.current, !n.closed {
                     Section(n.diagnostic ?? n.arm.rawValue) {
                         if n.diagnostic == "Battery baseline" {
@@ -63,13 +78,14 @@ struct Home: View {
                     NavigationLink("Log how I feel") { Outcome(id: n.id) }
                 }
                 Section {
+                    Toggle("Alarm sound", isOn: $alarm.alarmSound).tint(.green)
                     Button {
                         WKInterfaceDevice.current().play(.notification)
+                        alarm.playChime(repeats: 0)
                         playedTap = true
                     } label: {
-                        Label(playedTap ? "Tap again" : "Test wrist tap", systemImage: "hand.tap")
+                        Label(playedTap ? "Play again" : "Preview alert", systemImage: "hand.tap")
                     }
-                    if playedTap { Text("Did you feel it? This preview uses no trial night.").font(.footnote) }
                 }
                 if alarm.current?.closed != false {
                     NavigationLink("Daytime test") {
@@ -87,10 +103,53 @@ struct Home: View {
                         }.navigationTitle("Battery baseline")
                     }
                 }
-                Button("Sleep & heart access") { alarm.requestSleepAccess() }
+                if alarm.healthConnection.canArm {
+                    Section("Sleep & heart access") {
+                        Label("Connected", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
+                    }
+                } else { HealthAccessRow() }
 
             }.navigationTitle("Smart Wake")
+             .toolbarTitleDisplayMode(.inline)
              .sheet(item: $editing) { window in WindowEditor(draft: window) }
+             .onChange(of: scenePhase, initial: true) { _, phase in
+                 if phase == .active {
+                     #if DEBUG
+                     alarm.startRequestedDaytimeTest()
+                     #endif
+                     Task { await alarm.checkHealth() }
+                 }
+             }
+        }
+    }
+}
+
+private struct HealthAccessRow: View {
+    @ObservedObject var alarm = Alarm.shared
+
+    var body: some View {
+        Section("Sleep & heart access") {
+            if alarm.healthConnection == .checking {
+                HStack { ProgressView(); Text("Checking access…") }
+            } else {
+                Button {
+                    Task { await alarm.checkHealth(requestAccess: true) }
+                } label: {
+                    Label(alarm.healthConnection == .needsConnection ? "Connect" : "Check again", systemImage: "heart.fill")
+                }
+                .buttonStyle(.borderedProminent).tint(.blue)
+                if case let .readings(sleep, pulse) = alarm.healthConnection {
+                    if !sleep { Text("No watch sleep stages in 30 days. Check Sleep access and wear your watch for sleep.").font(.footnote) }
+                    if !pulse { Text("No pulse in 15 min. Check Heart Rate access and take a reading on your watch.").font(.footnote) }
+                    NavigationLink("Access help") {
+                        Text("On iPhone, open Health, tap your profile, then Apps and Smart Wake. Allow Sleep and Heart Rate, then tap Check again on your watch.").font(.footnote).padding()
+                    }
+                } else if case let .unavailable(message) = alarm.healthConnection {
+                    Text(message).font(.footnote)
+                } else {
+                    Text("Connect Health to turn on a wake window.").font(.footnote)
+                }
+            }
         }
     }
 }
@@ -230,13 +289,7 @@ struct Results: View {
     @ObservedObject var alarm = Alarm.shared
     var body: some View {
         List {
-            if let latest = alarm.nights.last(where: { $0.fired != nil }) {
-                Section("Latest sleep") { SleepTimeline(night: latest) }
-            } else {
-                Section("Sleep stages") {
-                    Text("Your first completed night will appear here with its alarm time.").font(.footnote)
-                }
-            }
+            Section("Latest sleep") { LatestSleep(compact: false) }
             Section("Learning") {
                 ForEach([Arm.fixed, .benchmark], id: \.self) { other in
                     let scores = Trial.comparisons(alarm.nights, against: other)
@@ -280,6 +333,7 @@ struct Results: View {
                         } else { Text("No watch stages received") }
                     }
                     if let error = n.stageError { Text(error) }
+                    if let played = n.chimeStarted { Text(played ? "Chime playback started" : "Chime could not start") }
                     if let pulse = n.pulseAtAlarm {
                         if let age = pulse.ageSeconds {
                             Text(String(format: "Heart rate at tap · last reading %.0f min ago", age/60))
@@ -307,50 +361,67 @@ struct Results: View {
     }
 }
 
+private struct LatestSleep: View {
+    @ObservedObject var alarm = Alarm.shared
+    let compact: Bool
+
+    var body: some View {
+        if let night = alarm.nights.last(where: { $0.fired != nil }) {
+            SleepTimeline(night: night, compact: compact)
+                .id(night.id)
+        } else if !alarm.recentSleep.isEmpty {
+            StageChart(bands: alarm.recentSleep, wake: nil, compact: compact)
+        } else {
+            ExampleSleepChart(compact: compact)
+        }
+    }
+}
+
+private struct ExampleSleepChart: View {
+    let compact: Bool
+    // Relative intervals for the labeled empty-state example only.
+    private static let stages: [SleepBand] = {
+        let stages = ["Core", "Deep", "Core", "REM", "Core", "Deep", "Core", "Awake", "REM", "Core"]
+        let minutes = [0, 18, 44, 62, 81, 117, 157, 181, 187, 209, 227]
+        return stages.enumerated().map { i, stage in
+            SleepBand(start: Date(timeIntervalSinceReferenceDate: Double(minutes[i] * 60)),
+                      end: Date(timeIntervalSinceReferenceDate: Double(minutes[i+1] * 60)), stage: stage)
+        }
+    }()
+
+    var body: some View {
+        if compact {
+            HStack(spacing: 6) {
+                Text("Sample").font(.caption2).foregroundStyle(.secondary)
+                StageChart(bands: Self.stages, wake: nil, compact: true, isExample: true)
+            }.accessibilityLabel("Sample sleep stage preview")
+        } else {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Sample night").font(.caption2).foregroundStyle(.secondary)
+                StageChart(bands: Self.stages, wake: nil, compact: false, isExample: true)
+                Text("Your watch data will replace this example.").font(.footnote)
+            }
+        }
+    }
+}
+
 struct SleepTimeline: View {
     let night: Night
+    var compact = false
     @State private var bands: [SleepBand] = []
     @State private var message = "Loading sleep stages…"
-    private let labels = ["Deep", "Core", "REM", "Awake"]
-    private let colors: [Color] = [.indigo, .blue, .cyan, .orange]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let wake = night.fired {
+            if let wake = night.fired, !compact {
                 Label("Alarm " + wake.formatted(date: .omitted, time: .shortened), systemImage: "bell.fill")
                     .font(.headline)
-                if let first = bands.first, let last = bands.last {
-                    Chart {
-                        ForEach(bands) { band in
-                            if let index = labels.firstIndex(of: band.stage) {
-                                RectangleMark(xStart: .value("Start", band.start), xEnd: .value("End", band.end),
-                                              yStart: .value("Low", Double(index) - 0.32), yEnd: .value("High", Double(index) + 0.32))
-                                    .foregroundStyle(colors[index])
-                                    .accessibilityLabel(band.stage)
-                            }
-                        }
-                        RuleMark(x: .value("Alarm", wake)).foregroundStyle(.primary)
-                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
-                    }
-                    .chartYScale(domain: -0.6...3.6)
-                    .chartXScale(domain: min(first.start, wake)...max(last.end, wake))
-                    .chartYAxis {
-                        AxisMarks(position: .leading, values: [0, 1, 2, 3]) { mark in
-                            AxisGridLine()
-                            if let i = mark.as(Int.self) { AxisValueLabel { Text(labels[i]).font(.caption2) } }
-                        }
-                    }
-                    .chartXAxis(.hidden)
-                    .frame(height: 90)
-                    HStack {
-                        Text(min(first.start, wake), style: .time)
-                        Spacer()
-                        Text(max(last.end, wake), style: .time)
-                    }.font(.caption2)
-                    let atWake = bands.first { $0.start <= wake && wake < $0.end }
-                    Text(atWake.map { "At alarm · " + $0.stage } ?? "Stage at alarm unknown").font(.caption)
-                    Text("Apple Watch estimates · dashed line marks alarm").font(.caption2).foregroundStyle(.secondary)
-                } else { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
+            if bands.isEmpty {
+                ExampleSleepChart(compact: compact)
+                if !compact { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            } else {
+                StageChart(bands: bands, wake: night.fired, compact: compact)
             }
         }
         .task(id: night.id) {
@@ -358,9 +429,85 @@ struct SleepTimeline: View {
                 let loaded = try await Alarm.shared.timeline(for: night)
                 guard !Task.isCancelled else { return }
                 bands = loaded
-                message = "No stage records available. Allow sleep access and reopen Results after the watch syncs."
+                message = compact ? "No sleep stages yet" : "No stage records available. Check Sleep access and reopen Results after your watch syncs."
             } catch {
-                if !Task.isCancelled { bands = []; message = "Sleep records unavailable. Reopen Results to retry." }
+                if !Task.isCancelled { bands = []; message = "Sleep stages unavailable." }
+            }
+        }
+    }
+}
+
+private struct StageChart: View {
+    let bands: [SleepBand]
+    let wake: Date?
+    let compact: Bool
+    var isExample = false
+    private static let fullHeight: CGFloat = 90
+    private let labels = ["Deep", "Core", "REM", "Awake"]
+    private let colors: [Color] = [.indigo, .blue, .cyan, .orange]
+
+    var body: some View {
+        if let first = bands.first, let last = bands.last {
+            let lower = min(first.start, wake ?? first.start)
+            let upper = max(last.end, wake ?? last.end)
+            VStack(alignment: .leading, spacing: 4) {
+                if !compact, wake == nil, !isExample {
+                    Text(first.start, format: .dateTime.month().day()).font(.headline)
+                }
+                Chart {
+                    ForEach(Array(bands.enumerated()), id: \.element.id) { position, band in
+                        if let i = labels.firstIndex(of: band.stage) {
+                            if position > 0, bands[position-1].end == band.start,
+                               let previous = labels.firstIndex(of: bands[position-1].stage), previous != i {
+                                RuleMark(x: .value("Transition", band.start),
+                                         yStart: .value("From", previous), yEnd: .value("To", i))
+                                    .foregroundStyle(colors[i].opacity(0.65))
+                                    .lineStyle(StrokeStyle(lineWidth: compact ? 1 : 2))
+                                    .accessibilityHidden(true)
+                            }
+                            RectangleMark(xStart: .value("Start", band.start), xEnd: .value("End", band.end),
+                                          yStart: .value("Low", Double(i) - 0.32), yEnd: .value("High", Double(i) + 0.32))
+                                .foregroundStyle(colors[i])
+                                .accessibilityLabel(band.stage)
+                        }
+                    }
+                    if let wake {
+                        RuleMark(x: .value("Alarm", wake)).foregroundStyle(.primary)
+                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                    }
+                }
+                .chartYScale(domain: -0.6...3.6)
+                .chartXScale(domain: lower...upper)
+                .chartYAxis {
+                    if !compact {
+                        AxisMarks(position: .leading, values: [0, 1, 2, 3]) { mark in
+                            AxisGridLine()
+                            if let i = mark.as(Int.self) { AxisValueLabel { Text(labels[i]).font(.caption2) } }
+                        }
+                    }
+                }
+                .chartXAxis(.hidden)
+                .frame(height: Self.fullHeight * (compact ? 0.15 : 1))
+                .accessibilityHidden(compact)
+                if !compact {
+                    if isExample {
+                        HStack { Text("Earlier"); Spacer(); Text("Later") }.font(.caption2).foregroundStyle(.secondary)
+                    } else {
+                        HStack {
+                            Text(lower, style: .time)
+                            Spacer()
+                            Text(upper, style: .time)
+                        }.font(.caption2)
+                    }
+                    if let wake {
+                        let stage = bands.first { $0.start <= wake && wake < $0.end }
+                        Text(stage.map { "At alarm · " + $0.stage } ?? "Stage at alarm unknown").font(.caption)
+                        Text("Dashed line marks alarm").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if zip(bands, bands.dropFirst()).contains(where: { $0.end < $1.start }) {
+                        Text("Gaps mean no clear stage reading.").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }

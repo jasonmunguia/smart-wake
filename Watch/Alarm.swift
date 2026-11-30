@@ -1,8 +1,9 @@
 import SwiftUI
 import WatchKit
 import HealthKit
+import AVFAudio
 
-final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate {
+final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate, AVAudioPlayerDelegate {
     static let shared = Alarm()
     @Published private(set) var nights: [Night] = []
     @Published var notice = ""
@@ -12,6 +13,78 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     private let health = HKHealthStore()
     private let sleep = HKCategoryType(.sleepAnalysis)
     private let heartRate = HKQuantityType(.heartRate)
+    @Published var alarmSound = UserDefaults.standard.object(forKey: "smartwake.alarmSound") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(alarmSound, forKey: "smartwake.alarmSound")
+            if !alarmSound { stopChime() }
+        }
+    }
+    private var chime: AVAudioPlayer?
+    private var soundRequest: UUID?
+
+    func playChime(repeats: Int, for night: Night? = nil) {
+        guard alarmSound else { return }
+        let request = UUID()
+        soundRequest = request
+        let audio = AVAudioSession.sharedInstance()
+        do {
+            try audio.setCategory(.playback, mode: .default, policy: .default, options: [.mixWithOthers])
+            audio.activate(options: []) { active, error in
+                DispatchQueue.main.async {
+                    guard self.soundRequest == request else {
+                        if active && self.soundRequest == nil { try? audio.setActive(false) }
+                        return
+                    }
+                    var started = false
+                    do {
+                        if let error { throw error }
+                        if active, let url = Bundle.main.url(forResource: "WakeChime", withExtension: "wav") {
+                            let player = try AVAudioPlayer(contentsOf: url)
+                            player.numberOfLoops = repeats
+                            player.delegate = self
+                            self.chime = player
+                            started = player.play()
+                        }
+                    } catch {
+                        #if DEBUG
+                        print("Chime activation or playback failed:", error)
+                        #endif
+                    }
+                    self.recordSound(started, for: night)
+                    if !started { self.stopChime() }
+                }
+            }
+        } catch {
+            #if DEBUG
+            print("Chime category failed:", error)
+            #endif
+            recordSound(false, for: night)
+            stopChime()
+        }
+    }
+
+    private func recordSound(_ started: Bool, for night: Night?) {
+        if let night { update(night.id) { $0.chimeStarted = started } }
+        #if DEBUG
+        print("Chime started = " + String(started)); fflush(stdout)
+        #endif
+    }
+    private func stopChime() {
+        guard soundRequest != nil else { return }
+        soundRequest = nil
+        chime?.stop()
+        chime = nil
+        try? AVAudioSession.sharedInstance().setActive(false)
+    }
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        guard chime === player else { return }
+        stopChime()
+        #if DEBUG
+        print("Chime playback finished, success = " + String(flag)); fflush(stdout)
+        #endif
+    }
+    @Published private(set) var healthConnection = HealthConnection.needsConnection
+    @Published private(set) var recentSleep: [SleepBand] = []
     private var pulseQuery: HKAnchoredObjectQuery?
     private var pulseSamples: [UUID: HKQuantitySample] = [:]
     private var pulseQueryReturned = false
@@ -21,6 +94,16 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     private var eligibilityTimer: Timer?
     @Published private(set) var diagnostics: [Night] = []
     private let diagnosticsKey = "smartwake.measurements.v1"
+    #if DEBUG
+    private var requestedDaytimeTest = ProcessInfo.processInfo.arguments.contains("SmartWakeDaytimeTest")
+
+    func startRequestedDaytimeTest() {
+        guard requestedDaytimeTest else { return }
+        requestedDaytimeTest = false
+        if current?.diagnostic == "2-minute test", current?.fired != nil, current?.closed == false { finish("Completed daytime test") }
+        startMeasurement(baseline: false)
+    }
+    #endif
 
     func battery() -> Int? {
         let watch = WKInterfaceDevice.current()
@@ -28,9 +111,40 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         let level = watch.batteryLevel
         return (0...1).contains(level) ? Int((level * 100).rounded()) : nil
     }
-    func requestSleepAccess() {
-        health.requestAuthorization(toShare: [], read: [sleep, heartRate]) { _, error in
-            DispatchQueue.main.async { self.notice = error?.localizedDescription ?? "Without a recent watch stage, Adaptive waits until the deadline." }
+    @MainActor
+    func checkHealth(requestAccess: Bool = false, enabling window: WakeWindow? = nil) async {
+        guard healthConnection != .checking else { return }
+        healthConnection = .checking
+        guard HKHealthStore.isHealthDataAvailable() else {
+            recentSleep = []
+            healthConnection = .unavailable("Health data is unavailable on this watch.")
+            return
+        }
+        do {
+            let types: Set<HKObjectType> = [sleep, heartRate]
+            if requestAccess {
+                try await health.requestAuthorization(toShare: [], read: types)
+            } else if try await health.statusForAuthorizationRequest(toShare: [], read: types) != .unnecessary {
+                recentSleep = []
+                healthConnection = .needsConnection
+                return
+            }
+            let now = Date()
+            let pulseRange = HKQuery.predicateForSamples(withStart: now.addingTimeInterval(-15 * 60), end: now, options: .strictEndDate)
+            let pulseQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: heartRate, predicate: pulseRange)], sortDescriptors: [])
+            async let pulse = pulseQuery.result(for: health)
+            async let bands = stageTimeline(from: now.addingTimeInterval(-30 * 86400), to: now)
+            let (pulseSamples, availableBands) = try await (pulse, bands)
+            recentSleep = SleepBand.latestEpisode(in: availableBands)
+            let hasPulse = pulseSamples.contains { Self.isWatchSample($0) && $0.endDate >= Date().addingTimeInterval(-900) }
+            healthConnection = .readings(sleep: !recentSleep.isEmpty, recentPulse: hasPulse)
+            if healthConnection.canArm, let window, windows.contains(window) {
+                if WKApplication.shared().applicationState == .active { arm(window) }
+                else { notice = "Open Smart Wake and switch on the window again." }
+            }
+        } catch {
+            recentSleep = []
+            healthConnection = .unavailable(error.localizedDescription)
         }
     }
     private var timer: Timer?
@@ -79,6 +193,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         save()
         notice = baseline ? "Record the end level here when you wake. Use your usual alarm." : "Lower your wrist. Expect a tap in two minutes."
         if !baseline { schedule(at: deadline.addingTimeInterval(-30)) }
+        #if DEBUG
+        if !baseline { print("Daytime test scheduled. Deadline \(deadline.ISO8601Format())."); fflush(stdout) }
+        #endif
     }
     func endBaseline() {
         guard let n = current, n.diagnostic == "Battery baseline" else { return }
@@ -116,9 +233,12 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     func isOn(_ window: WakeWindow) -> Bool {
         current?.windowID == window.id && current?.closed == false
     }
-    func setWindow(_ window: WakeWindow, enabled: Bool) {
+    @MainActor func setWindow(_ window: WakeWindow, enabled: Bool) {
         guard enabled != isOn(window) else { return }
-        if enabled { arm(window) }
+        if enabled {
+            guard healthConnection.canArm else { return }
+            Task { await checkHealth(enabling: window) }
+        }
         else {
             let benchmark = current?.arm == .benchmark
             finish("Switched off")
@@ -126,7 +246,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         }
     }
     private func arm(_ window: WakeWindow) {
-        guard !unreadable, session == nil, current?.closed != false,
+        guard healthConnection.canArm, !unreadable, session == nil, current?.closed != false,
               let (early, late) = Trial.bounds(from: window.start, to: window.end, now: Date()) else {
             notice = "Choose a future window 1–28 minutes wide and finish the last night."
             return
@@ -168,6 +288,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     private func begin(_ object: WKExtendedRuntimeSession) {
         guard object === session, timer == nil, let n = current, !n.closed,
               n.arm != .benchmark, n.fired == nil else { return }
+        #if DEBUG
+        if n.diagnostic == "2-minute test" { print("Daytime test runtime started."); fflush(stdout) }
+        #endif
         if Date() > n.latest.addingTimeInterval(60) { finish("Missed window"); return }
         let now = Date()
         if now >= n.latest { tick(); return }
@@ -202,6 +325,13 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         guard let why = Trigger.decide(n, at: now, core: core) else { return }
         let requested = Date()
         object.notifyUser(hapticType: .notification, repeatHandler: nil)
+        playChime(repeats: 2, for: n)
+        #if DEBUG
+        if n.diagnostic == "2-minute test" {
+            print("Daytime test requested wrist alert \(requested.timeIntervalSince(n.latest)) seconds from deadline.")
+            fflush(stdout)
+        }
+        #endif
         let unit = HKUnit.count().unitDivided(by: .minute())
         let readings = pulseSamples.values.map { ($0.endDate, $0.quantity.doubleValue(for: unit)) }
         let snapshot = pulseQueryReturned ? PulseSnapshot.measure(readings, at: requested) : nil
@@ -270,6 +400,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         guard let fired = night.fired else { return [] }
         let start = night.armedAt ?? night.earliest.addingTimeInterval(-12 * 3600)
         let end = min(Date(), fired.addingTimeInterval(5 * 60))
+        return try await stageTimeline(from: start, to: end)
+    }
+    private func stageTimeline(from start: Date, to end: Date) async throws -> [SleepBand] {
         guard start < end else { return [] }
         let range = HKQuery.predicateForSamples(withStart: start, end: end)
         let descriptor = HKSampleQueryDescriptor(predicates: [.categorySample(type: sleep, predicate: range)], sortDescriptors: [])
@@ -290,6 +423,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         isWatchSample(sample) && sample.value != HKCategoryValueSleepAnalysis.inBed.rawValue
     }
     func finish(_ reason: String) {
+        stopChime()
         stopSampling()
         if let n = current { update(n.id) { $0.closed = true; if $0.reason == nil { $0.reason = reason } } }
         let old = session
@@ -301,6 +435,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     }
     func extendedRuntimeSession(_ object: WKExtendedRuntimeSession, didInvalidateWith reason: WKExtendedRuntimeSessionInvalidationReason, error: Error?) {
         guard session === object else { return }
+        stopChime()
         stopSampling()
         session = nil
         if let n = current {
