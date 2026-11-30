@@ -4,6 +4,35 @@ final class PermissionUITests: XCTestCase {
     func testBlockedAdd() throws { try verifyBlocked("Add window") }
     func testBlockedSwitch() throws { try verifyBlocked("Enable window") }
 
+    #if targetEnvironment(simulator)
+    func testAccessSwitchOpensConsentAndReturnsToApp() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let toggle = app.switches["health-access-switch"].firstMatch
+        for _ in 0..<12 {
+            if toggle.exists && toggle.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(toggle.exists && toggle.isHittable, app.debugDescription)
+        try XCTSkipUnless(toggle.value as? String == "0", "Use a simulator with unconnected Health access.")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
+        let consent = system.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Health Access", "Heart Rate")
+        ).firstMatch
+        if !consent.waitForExistence(timeout: 4) {
+            let unavailable = app.staticTexts["Settings connection unavailable."]
+            XCTAssertTrue(unavailable.waitForExistence(timeout: 12), app.debugDescription)
+        } else {
+            let cancel = system.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cancel"])).firstMatch
+            XCTAssertTrue(cancel.exists, system.debugDescription)
+            cancel.tap()
+        }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+    #endif
+
     private func verifyBlocked(_ name: String) throws {
         let app = XCUIApplication()
         app.launch()
@@ -18,10 +47,50 @@ final class PermissionUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "OK")).firstMatch.tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
         if !isInitialRequest {
-            XCTAssertTrue(app.buttons["Find Health settings"].waitForExistence(timeout: 6), app.debugDescription)
+            XCTAssertTrue(app.switches["health-access-switch"].waitForExistence(timeout: 6), app.debugDescription)
         } else {
             let consent = system.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Health Access", "Heart Rate")).firstMatch
             XCTAssertTrue(consent.waitForExistence(timeout: 8), system.debugDescription)
         }
     }
 }
+
+#if targetEnvironment(simulator)
+final class PermissionGrantUITests: XCTestCase {
+    func testApproveHealthAccessAndReturn() throws {
+        guard #available(watchOS 27, *) else {
+            throw XCTSkip("This test uses the watchOS 27 limited-history consent sheet.")
+        }
+        let app = XCUIApplication()
+        app.launch()
+        let toggle = app.switches["health-access-switch"].firstMatch
+        for _ in 0..<12 {
+            if toggle.exists && toggle.isHittable { break }
+            app.swipeUp()
+        }
+        try XCTSkipUnless(toggle.exists && toggle.value as? String == "0", "Requires an unconnected simulator.")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
+        let review = system.buttons["Review"]
+        try XCTSkipUnless(review.waitForExistence(timeout: 5), "Apple has already handled this simulator’s permission request.")
+        review.tap()
+        let all = system.cells["UIA.Health.WatchAuthSheet.SwitchCellALL_REQUESTED_DATA"]
+        XCTAssertTrue(all.waitForExistence(timeout: 4), system.debugDescription)
+        all.switches.firstMatch.tap()
+        system.swipeUp()
+        system.swipeUp()
+        let next = system.cells["Continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 4), system.debugDescription)
+        next.tap()
+        let period = system.cells["Past 30 Days and Future Data"]
+        XCTAssertTrue(period.waitForExistence(timeout: 4), system.debugDescription)
+        period.tap()
+        system.swipeUp()
+        let done = system.cells["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 4), system.debugDescription)
+        done.tap()
+        let green = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [green], timeout: 8), .completed, app.debugDescription)
+    }
+}
+#endif

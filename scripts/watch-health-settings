@@ -1,0 +1,24 @@
+#!/bin/bash
+# Open Settings only in response to a tap in Smart Wake on this developer-paired watch.
+set -u
+if [[ $# -ne 1 || -z "$1" ]]; then
+    echo "Usage: $0 WATCH_DEVICE_ID" >&2
+    exit 2
+fi
+device=$1
+event=com.jasonmunguia.smartwake.openHealthSettings
+while true; do
+    # devicectl streams each event promptly when attached to a terminal.
+    /usr/bin/script -q /dev/null /usr/bin/xcrun devicectl device notification observe \
+        --device "$device" --name "$event" --session-timeout 300 --timeout 315 |
+        while IFS= read -r line; do
+            case "$line" in
+                *"Observed '$event'"*)
+                    /usr/bin/xcrun devicectl device process launch --device "$device" \
+                        --timeout 8 com.apple.NanoSettings </dev/null
+                    ;;
+            esac
+        done
+    # Back off when the watch has moved out of range or the Mac has just woken.
+    sleep 5
+done

@@ -11,7 +11,7 @@ struct WakeWindow: Identifiable, Codable, Equatable {
 }
 
 enum HealthConnection: Equatable {
-    case needsConnection, checking, firstNight
+    case needsConnection, firstNight
     case readings(sleep: Bool, heart: Bool)
     case unavailable(String)
 

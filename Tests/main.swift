@@ -119,7 +119,7 @@ check(migratedWindow.id == legacy.id && migratedWindow.start == 420 && migratedW
 let presets = [WakeWindow(start: 420, end: 435), WakeWindow(start: 620, end: 645)]
 let savedPresets = try JSONDecoder().decode([WakeWindow].self, from: JSONEncoder().encode(presets))
 check(savedPresets == presets && presets[0].id != presets[1].id, "saved windows retain independent settings and identities")
-let notReady: [HealthConnection] = [.needsConnection, .checking, .unavailable("locked"),
+let notReady: [HealthConnection] = [.needsConnection, .unavailable("locked"),
                                     .readings(sleep: false, heart: false),
                                     .readings(sleep: true, heart: false),
                                     .readings(sleep: false, heart: true)]

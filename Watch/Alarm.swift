@@ -59,6 +59,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         }
     }
 
+    @Published private(set) var checkingHealth = false
+    @Published private(set) var sleepAndHeartGrantsKnown = false
+    var healthSwitchOn: Bool { healthConnection.canArm || sleepAndHeartGrantsKnown }
     @Published private(set) var healthConnection = HealthConnection.needsConnection
     @Published private(set) var recentSleep: [SleepBand] = []
     private var pulseQuery: HKAnchoredObjectQuery?
@@ -102,23 +105,35 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         healthConnection = .firstNight
     }
 
-    @MainActor
-    func checkHealth(requestAccess: Bool = false, enabling window: WakeWindow? = nil) async {
-        guard healthConnection != .checking else { return }
-        healthConnection = .checking
+    @MainActor func discardFirstNightConfirmation() {
+        UserDefaults.standard.removeObject(forKey: firstNightConfirmationKey)
+        if healthConnection == .firstNight { healthConnection = .readings(sleep: false, heart: true) }
+    }
+
+    // Return true when Apple has already handled consent and the user needs
+    // the system Settings app to change a previous decision.
+    @MainActor @discardableResult
+    func checkHealth(requestAccess: Bool = false, enabling window: WakeWindow? = nil) async -> Bool {
+        guard !checkingHealth else { return false }
+        checkingHealth = true
+        defer { checkingHealth = false }
         guard HKHealthStore.isHealthDataAvailable() else {
             recentSleep = []
+            sleepAndHeartGrantsKnown = false
             healthConnection = .unavailable("Health data is unavailable on this watch.")
-            return
+            return false
         }
         do {
             let types: Set<HKObjectType> = [sleep, heartRate]
-            if requestAccess {
+            let status = try await health.statusForAuthorizationRequest(toShare: [], read: types)
+            if status != .unnecessary {
+                guard requestAccess else {
+                    recentSleep = []
+                    sleepAndHeartGrantsKnown = false
+                    healthConnection = .needsConnection
+                    return false
+                }
                 try await health.requestAuthorization(toShare: [], read: types)
-            } else if try await health.statusForAuthorizationRequest(toShare: [], read: types) != .unnecessary {
-                recentSleep = []
-                healthConnection = .needsConnection
-                return
             }
             let now = Date()
             // Smart Wake only reads Health. A returned record proves that the type is
@@ -130,6 +145,18 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             async let sleepRecords = sleepCheck.result(for: health)
             async let heartRecords = heartCheck.result(for: health)
             let (readableSleep, readableHeart) = try await (sleepRecords, heartRecords)
+            var knownTypes = Set<HKObjectType>()
+            if !readableSleep.isEmpty { knownTypes.insert(sleep) }
+            if !readableHeart.isEmpty { knownTypes.insert(heartRate) }
+            #if compiler(>=6.4)
+            if #available(watchOS 27.0, *), knownTypes != types {
+                // HealthKit also exposes a start date for explicitly time-limited grants.
+                if let dates = try? await health.earliestAuthorizedSampleDate(for: types) {
+                    knownTypes.formUnion(dates.keys)
+                }
+            }
+            #endif
+            sleepAndHeartGrantsKnown = knownTypes == types
             let confirmedAt = UserDefaults.standard.object(forKey: firstNightConfirmationKey) as? Date
             healthConnection = .checked(sleep: !readableSleep.isEmpty, heart: !readableHeart.isEmpty,
                                         confirmedAt: confirmedAt, now: now)
@@ -148,9 +175,12 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 let bands = try? await stageTimeline(from: now.addingTimeInterval(-30 * 86400), to: now)
                 recentSleep = SleepBand.latestEpisode(in: bands ?? [])
             }
+            return requestAccess && status == .unnecessary && !healthSwitchOn
         } catch {
             recentSleep = []
+            sleepAndHeartGrantsKnown = false
             healthConnection = .unavailable(error.localizedDescription)
+            return false
         }
     }
     private var timer: Timer?

@@ -137,12 +137,7 @@ struct Home: View {
                         }.navigationTitle("Battery baseline")
                     }
                 }
-                if alarm.healthConnection.canArm {
-                    Section("Sleep & heart access") {
-                        Label(alarm.healthConnection == .firstNight ? "Ready for first night" : "Connected", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
-                            .id("health-access")
-                    }
-                } else { HealthAccessRow() }
+                HealthAccessRow()
 
             }.navigationTitle("Smart Wake")
              .toolbarTitleDisplayMode(.inline)
@@ -210,55 +205,89 @@ private struct AccessSwitch: View {
 
 private struct HealthAccessRow: View {
     @ObservedObject var alarm = Alarm.shared
-    @State private var checkedAt: Date?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var settingsRequest: UUID?
+    @State private var requestedOff = false
+    @State private var leftForSettings = false
+    @State private var settingsUnavailable = false
 
     var body: some View {
-        Section("Sleep & heart access") {
-            if alarm.healthConnection == .checking {
-                HStack { ProgressView(); Text("Checking readings…") }.id("health-access")
-            } else if alarm.healthConnection == .needsConnection {
-                Button {
-                    Task { await alarm.checkHealth(requestAccess: true) }
-                } label: { Label("Connect", systemImage: "heart.fill") }
-                .buttonStyle(.borderedProminent).tint(.blue).id("health-access")
-                Text("Allow Sleep and Heart Rate on the next screen.").font(.footnote)
-            } else {
-                if case .unavailable = alarm.healthConnection {
-                    Button("Retry connection") { Task { await alarm.checkHealth(requestAccess: true) } }.id("health-access")
-                } else {
-                    Text("Apple has already handled the permission request.").font(.footnote).id("health-access")
+        Section("Health") {
+            HStack {
+                Button { changeAccess(!alarm.healthSwitchOn) } label: {
+                    Text("Sleep & heart access").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                NavigationLink("Find Health settings") {
-                    List {
-                        Text("On Apple Watch, open Settings → Health → Apps → Smart Wake.")
-                        Text("Turn on Sleep and Heart Rate. Smart Wake checks when you return.")
-                    }.font(.footnote).navigationTitle("Health settings")
+                .buttonStyle(.plain).accessibilityHidden(true)
+                Toggle("Sleep & heart access", isOn: Binding(get: { alarm.healthSwitchOn }, set: changeAccess))
+                    .labelsHidden().toggleStyle(.switch).tint(.green)
+                    .accessibilityIdentifier("health-access-switch")
+            }
+            .disabled(alarm.checkingHealth)
+            .id("health-access")
+            .task(id: settingsRequest) {
+                guard settingsRequest != nil else { return }
+                for attempt in 1...3 {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    guard !leftForSettings, scenePhase == .active else { return }
+                    if attempt < 3 { sendSettingsSignal() }
                 }
-                if case let .readings(sleep, heart) = alarm.healthConnection {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(sleep ? "Sleep readable" : "Waiting for sleep data", systemImage: sleep ? "checkmark.circle" : "clock")
-                        Label(heart ? "Heart rate readable" : "Waiting for heart data", systemImage: heart ? "checkmark.circle" : "clock")
-                    }.font(.footnote)
-                    if !sleep && heart {
-                        Text("Sleep is on in Apple’s settings? Confirm once to use your latest time tonight.").font(.footnote)
-                        Button("Sleep is on") { alarm.confirmFirstNightSleepAccess() }.accessibilityIdentifier("confirm-first-night")
-                    }
-                    if !heart { Text("Heart Rate already on? Open the watch’s Heart Rate app and take a reading.").font(.footnote) }
-                } else if case let .unavailable(message) = alarm.healthConnection {
-                    Text(message).font(.footnote)
-                }
-                Button("Refresh access status") {
-                    Task {
-                        await alarm.checkHealth()
-                        checkedAt = Date()
-                    }
-                }
-                if let checkedAt {
-                    Text("Checked " + checkedAt.formatted(.dateTime.hour().minute().second())).font(.footnote).foregroundStyle(.secondary)
+                settingsRequest = nil
+                settingsUnavailable = true
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard settingsRequest != nil else { return }
+                if phase == .background { leftForSettings = true }
+                if phase == .active && leftForSettings {
+                    if requestedOff { alarm.discardFirstNightConfirmation() }
+                    settingsRequest = nil
+                    leftForSettings = false
+                    Task { await alarm.checkHealth() }
                 }
             }
+
+            if settingsRequest != nil { Text("Opening Settings…").font(.footnote) }
+            if settingsUnavailable { Text("Settings connection unavailable.").font(.footnote) }
+            if alarm.checkingHealth && !alarm.healthConnection.canArm {
+                Text("Checking Health…").font(.footnote)
+            } else if alarm.healthConnection == .firstNight {
+                Text("First night · alarm at latest time").font(.footnote)
+            } else if case let .readings(sleep, heart) = alarm.healthConnection, !sleep || !heart {
+                if !sleep { Text("Waiting for a sleep record.").font(.footnote) }
+                if !heart { Text("Waiting for a heart-rate reading.").font(.footnote) }
+                if !sleep && heart {
+                    Text("First night · use the latest time").font(.footnote)
+                    Button("Sleep is on") { alarm.confirmFirstNightSleepAccess() }.accessibilityIdentifier("confirm-first-night")
+                }
+            } else if case let .unavailable(message) = alarm.healthConnection {
+                Text(message).font(.footnote)
+            }
+        }
+
+    }
+
+    private func changeAccess(_ enable: Bool) {
+        settingsUnavailable = false
+        if enable {
+            Task {
+                if await alarm.checkHealth(requestAccess: true) { openSettings(disabling: false) }
+            }
+        } else {
+            openSettings(disabling: true)
         }
     }
+
+    private func openSettings(disabling: Bool) {
+        requestedOff = disabling
+        leftForSettings = false
+        settingsRequest = UUID()
+        sendSettingsSignal()
+    }
+
+    private func sendSettingsSignal() {
+        let name = CFNotificationName("com.jasonmunguia.smartwake.openHealthSettings" as CFString)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+    }
+
 }
 
 struct WindowEditor: View {
