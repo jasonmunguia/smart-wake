@@ -1,0 +1,40 @@
+#!/bin/bash
+# Install only the development navigator. Smart Wake and its alarms stay in place.
+set -eu
+if [[ $# -lt 1 || $# -gt 2 || -z "$1" ]]; then
+    echo "Usage: $0 WATCH_DEVICE_ID [DEVELOPMENT_TEAM]" >&2
+    exit 2
+fi
+device=$1
+cache="$HOME/Library/Caches/SmartWake/Settings/$device"
+project_dir=$(cd "$(dirname "$0")/.." && pwd)
+build_args=(-quiet -allowProvisioningUpdates -project "$project_dir/WakeWindow.xcodeproj" -scheme WakeWindow)
+if [[ -n "${2:-}" ]]; then build_args+=("DEVELOPMENT_TEAM=$2"); fi
+mkdir -p "$cache"
+xcodebuild "${build_args[@]}" -destination "id=$device" -derivedDataPath "$cache/build" build-for-testing
+products="$cache/build/Build/Products"
+xcrun devicectl device install app --device "$device" --timeout 35 \
+    "$products/Debug-watchos/PermissionUITests-Runner.app"
+
+# Xcode's destination-artifacts mode runs the preinstalled navigator without
+# reinstalling or launching the alarm app each time a user taps the switch.
+python3 - "$products" "$cache/Settings.xctestrun" <<'PY'
+import pathlib
+import plistlib
+import sys
+
+products, output = map(pathlib.Path, sys.argv[1:])
+spec = max(products.glob("WakeWindow_watchos*.xctestrun"), key=lambda path: path.stat().st_mtime_ns)
+plan = plistlib.loads(spec.read_bytes())
+target = plan["PermissionUITests"]
+target["UseDestinationArtifacts"] = True
+target["UITargetAppBundleIdentifier"] = "com.apple.NanoSettings"
+target["TestBundleDestinationRelativePath"] = target.pop("TestBundlePath")
+for key in ("TestHostPath", "UITargetAppPath", "DependentProductPaths"):
+    target.pop(key, None)
+target["EnvironmentVariables"]["SMART_WAKE_SETTINGS_NAVIGATION"] = "1"
+target["OnlyTestIdentifiers"] = ["WatchSettingsNavigation/testShowHealthPermissions"]
+out = output.with_suffix(".tmp")
+out.write_bytes(plistlib.dumps(plan))
+out.replace(output)
+PY

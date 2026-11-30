@@ -1,24 +1,53 @@
 #!/bin/bash
-# Open Settings only in response to a tap in Smart Wake on this developer-paired watch.
+# Navigate only after a tap from this development-paired watch.
 set -u
+open_once=false
+if [[ ${1:-} == --open ]]; then open_once=true; shift; fi
 if [[ $# -ne 1 || -z "$1" ]]; then
-    echo "Usage: $0 WATCH_DEVICE_ID" >&2
+    echo "Usage: $0 [--open] WATCH_DEVICE_ID" >&2
     exit 2
 fi
 device=$1
+plan="$HOME/Library/Caches/SmartWake/Settings/$device/Settings.xctestrun"
+if [[ ! -r "$plan" ]]; then
+    echo "Prepare the navigator with scripts/prepare-watch-health-settings first." >&2
+    exit 1
+fi
+
+open_health_settings() (
+    /usr/bin/xcrun devicectl device process launch --device "$device" \
+        --timeout 8 com.apple.NanoSettings </dev/null || exit 1
+    workdir=$(mktemp -d "${TMPDIR:-/tmp}/SmartWakeSettings.XXXXXXXX") || exit 1
+    trap 'rm -rf "$workdir"' EXIT
+    if /usr/bin/xcodebuild -quiet -xctestrun "$plan" -destination "id=$device" \
+        -destination-timeout 12 -parallel-testing-enabled NO -collect-test-diagnostics never \
+        -resultBundlePath "$workdir/Route.xcresult" test-without-building </dev/null; then
+        echo "Opened Smart Wake’s Health permission controls."
+    else
+        echo "The watch did not finish opening Smart Wake’s Health permission controls." >&2
+        exit 1
+    fi
+)
+
+if $open_once; then open_health_settings; exit $?; fi
 event=com.jasonmunguia.smartwake.openHealthSettings
 while true; do
-    # devicectl streams each event promptly when attached to a terminal.
     /usr/bin/script -q /dev/null /usr/bin/xcrun devicectl device notification observe \
         --device "$device" --name "$event" --session-timeout 300 --timeout 315 |
-        while IFS= read -r line; do
-            case "$line" in
-                *"Observed '$event'"*)
-                    /usr/bin/xcrun devicectl device process launch --device "$device" \
-                        --timeout 8 com.apple.NanoSettings </dev/null
-                    ;;
-            esac
-        done
-    # Back off when the watch has moved out of range or the Mac has just woken.
-    sleep 5
+        {
+            route_pid=""
+            while IFS= read -r line; do
+                case "$line" in
+                    *"Observed '$event'"*)
+                        # A foreground watch can retry the same tap while Xcode connects.
+                        if [[ -z "$route_pid" ]] || ! kill -0 "$route_pid" 2>/dev/null; then
+                            open_health_settings &
+                            route_pid=$!
+                        fi
+                        ;;
+                esac
+            done
+            wait
+        }
+    sleep 1
 done
