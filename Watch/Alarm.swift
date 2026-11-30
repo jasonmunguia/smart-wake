@@ -114,17 +114,30 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 return
             }
             let now = Date()
-            let pulseRange = HKQuery.predicateForSamples(withStart: now.addingTimeInterval(-15 * 60), end: now, options: .strictEndDate)
-            let pulseQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: heartRate, predicate: pulseRange)], sortDescriptors: [])
-            async let pulse = pulseQuery.result(for: health)
-            async let bands = stageTimeline(from: now.addingTimeInterval(-30 * 86400), to: now)
-            let (pulseSamples, availableBands) = try await (pulse, bands)
-            recentSleep = SleepBand.latestEpisode(in: availableBands)
-            let hasPulse = pulseSamples.contains { Self.isWatchSample($0) && $0.endDate >= Date().addingTimeInterval(-900) }
-            healthConnection = .readings(sleep: !recentSleep.isEmpty, recentPulse: hasPulse)
+            // Smart Wake only reads Health. A returned record proves that the type is
+            // readable, even on a rest day or before the first staged night.
+            let sleepCheck = HKSampleQueryDescriptor(predicates: [.categorySample(type: sleep)],
+                                                     sortDescriptors: [], limit: 1)
+            let heartCheck = HKSampleQueryDescriptor(predicates: [.quantitySample(type: heartRate)],
+                                                     sortDescriptors: [], limit: 1)
+            async let sleepRecords = sleepCheck.result(for: health)
+            async let heartRecords = heartCheck.result(for: health)
+            let (readableSleep, readableHeart) = try await (sleepRecords, heartRecords)
+            healthConnection = .readings(sleep: !readableSleep.isEmpty, heart: !readableHeart.isEmpty)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("SmartWakeCheckAccess") {
+                print("Health read check: sleep=\(!readableSleep.isEmpty), heart=\(!readableHeart.isEmpty)"); fflush(stdout)
+            }
+            #endif
             if healthConnection.canArm, let window, windows.contains(window) {
                 if WKApplication.shared().applicationState == .active { arm(window) }
                 else { notice = "Open Smart Wake and switch on the window again." }
+            }
+            if readableSleep.isEmpty {
+                recentSleep = []
+            } else {
+                let bands = try? await stageTimeline(from: now.addingTimeInterval(-30 * 86400), to: now)
+                recentSleep = SleepBand.latestEpisode(in: bands ?? [])
             }
         } catch {
             recentSleep = []

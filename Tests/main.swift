@@ -120,14 +120,14 @@ let presets = [WakeWindow(start: 420, end: 435), WakeWindow(start: 620, end: 645
 let savedPresets = try JSONDecoder().decode([WakeWindow].self, from: JSONEncoder().encode(presets))
 check(savedPresets == presets && presets[0].id != presets[1].id, "saved windows retain independent settings and identities")
 let notReady: [HealthConnection] = [.needsConnection, .checking, .unavailable("locked"),
-                                    .readings(sleep: false, recentPulse: false),
-                                    .readings(sleep: true, recentPulse: false),
-                                    .readings(sleep: false, recentPulse: true)]
+                                    .readings(sleep: false, heart: false),
+                                    .readings(sleep: true, heart: false),
+                                    .readings(sleep: false, heart: true)]
 for state in notReady {
     check(!state.canArm && !state.allowsSwitch(isOn: false, anotherAlarmActive: false), "unverified access blocks activation")
     check(state.allowsSwitch(isOn: true, anotherAlarmActive: true), "an existing window can always be turned off")
 }
-let ready = HealthConnection.readings(sleep: true, recentPulse: true)
+let ready = HealthConnection.readings(sleep: true, heart: true)
 check(ready.canArm && ready.allowsSwitch(isOn: false, anotherAlarmActive: false), "both data sources enable first window")
 check(!ready.allowsSwitch(isOn: false, anotherAlarmActive: true), "readiness cannot replace an active alarm")
 let lastEpisode = [band(3600,4000,"REM"), band(4100,4300,"Core"), band(4300,4400,"Awake")]

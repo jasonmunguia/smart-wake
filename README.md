@@ -8,7 +8,11 @@ Open `WakeWindow.xcodeproj` in Xcode. Select the WakeWindow target, choose your 
 
 ## Connect and preview
 
-Scroll to **Sleep & heart access** at the bottom of the watch app, tap **Connect** and allow Sleep and Heart Rate. Smart Wake checks for readable watch sleep stages from the last 30 days and a pulse from the last 15 minutes. It checks again before arming. If either is missing, attempting to add or enable a window shows a brief switch animation and leaves the alarm off. Tap **OK** to scroll to Health access. **Connect** opens the initial permission request. After that, **Permission steps** shows where to change the switches and **Check readings** verifies what the watch can read. On the watch open Settings → Health → Apps → Smart Wake. On a new watch, record a night of sleep first. The daytime test works before connecting. HealthKit keeps read-permission choices private, and a successful check cannot predict overnight delivery. [Apple’s HealthKit authorization guide](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data)
+Tap **Connect** under **Sleep & heart access** and allow Sleep and Heart Rate. Apple shows the permission sheet the first time a decision is needed. To change an earlier choice, open **Settings → Health → Apps → Smart Wake** on the watch and tap **Turn On All**, or choose individual categories. Return to Smart Wake for an automatic check. You can also tap **Refresh access status**.
+
+Before adding or turning on a window, Smart Wake checks that it can currently read both types in Health. An existing sleep record from any source and an existing heart-rate record are enough, including older records. A new watch with an empty Health store may need a heart-rate reading or its first tracked sleep. A missing record and denied read access can look identical to the app. An unsuccessful attempt leaves the switch off. **OK** takes you to Health access and automatically requests Apple’s permission sheet when a decision is still needed. After a previous decision, **Find Health settings** shows where to change it. The daytime test is available before connecting. [Apple’s HealthKit authorization guide](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data)
+
+Only qualifying, timely Apple Watch stages can trigger an early alarm. The 30-day sleep graph and live alarm use their own source and timing filters.
 
 Wake windows appear first. The Results row below them previews the entire episode in a sleep-stage strip. When no stages are available, the chart displays a labeled sample night. Tap it for the full chart. Before your first trial night, the app can display an earlier watch-recorded episode. Alarm markers appear only for recorded alarm times.
 
@@ -40,5 +44,8 @@ From this directory:
 
     swiftc Watch/Trial.swift Tests/main.swift -o /tmp/WakeWindowChecks && /tmp/WakeWindowChecks
     xcodebuild -scheme WakeWindow -destination 'generic/platform=watchOS Simulator' build
+    xcodebuild -scheme WakeWindow -destination "id=$WATCH_SIMULATOR_ID" -parallel-testing-enabled NO test
+
+Set `WATCH_SIMULATOR_ID` to a watch simulator from `xcrun simctl list devices`. The two permission interaction tests use a window with unverified Health access.
 
 All trial records stay in the app's local preferences. Uninstalling the watch app can remove its history.

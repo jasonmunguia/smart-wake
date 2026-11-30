@@ -159,15 +159,22 @@ struct Home: View {
                      rejected = nil
                  } catch { travel = 0 }
              }
-             .alert("Connect Health first", isPresented: $accessAlert) {
+             .alert(alarm.healthConnection == .needsConnection ? "Connect Health first" : "Check Health access", isPresented: $accessAlert) {
                  Button("OK") {
                      Task { @MainActor in
                          try? await Task.sleep(for: .milliseconds(250))
                          withAnimation(reduceMotion ? nil : .easeInOut) { scroll.scrollTo("health-access", anchor: .center) }
+                         if alarm.healthConnection == .needsConnection {
+                             await alarm.checkHealth(requestAccess: true)
+                         }
                      }
                  }
              } message: {
-                 Text("Connect Sleep and Heart Rate before adding or turning on a wake window.")
+                 if case .readings = alarm.healthConnection {
+                     Text("Smart Wake is waiting for readable Sleep and Heart Rate data. Tap OK for the settings and current status.")
+                 } else {
+                     Text("Connect Sleep and Heart Rate before adding or turning on a wake window.")
+                 }
              }
              .onChange(of: scenePhase, initial: true) { _, phase in
                  if phase == .active {
@@ -216,33 +223,35 @@ private struct HealthAccessRow: View {
                 .buttonStyle(.borderedProminent).tint(.blue).id("health-access")
                 Text("Allow Sleep and Heart Rate on the next screen.").font(.footnote)
             } else {
-                NavigationLink("Permission steps") {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("On your watch").font(.headline)
-                            Text("Open Settings → Health → Apps → Smart Wake.")
-                            Text("Turn on Sleep and Heart Rate, then reopen Smart Wake.")
-                            Text("On iPhone").font(.headline)
-                            Text("Open Health → profile → Apps → Smart Wake.")
-                        }.font(.footnote).padding(.horizontal)
-                    }.navigationTitle("Health access")
-                }.id("health-access")
-                Button("Check readings") {
+                if case .unavailable = alarm.healthConnection {
+                    Button("Retry connection") { Task { await alarm.checkHealth(requestAccess: true) } }.id("health-access")
+                } else {
+                    Text("Apple has already handled the permission request.").font(.footnote).id("health-access")
+                }
+                NavigationLink("Find Health settings") {
+                    List {
+                        Text("On Apple Watch, open Settings → Health → Apps → Smart Wake.")
+                        Text("Turn on Sleep and Heart Rate. Smart Wake checks when you return.")
+                    }.font(.footnote).navigationTitle("Health settings")
+                }
+                if case let .readings(sleep, heart) = alarm.healthConnection {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(sleep ? "Sleep readable" : "Waiting for sleep data", systemImage: sleep ? "checkmark.circle" : "clock")
+                        Label(heart ? "Heart rate readable" : "Waiting for heart data", systemImage: heart ? "checkmark.circle" : "clock")
+                    }.font(.footnote)
+                    if !sleep { Text("Sleep already on? If there’s no sleep record yet, wear your watch for a night with sleep tracking on.").font(.footnote) }
+                    if !heart { Text("Heart Rate already on? Open the watch’s Heart Rate app and take a reading.").font(.footnote) }
+                } else if case let .unavailable(message) = alarm.healthConnection {
+                    Text(message).font(.footnote)
+                }
+                Button("Refresh access status") {
                     Task {
                         await alarm.checkHealth()
                         checkedAt = Date()
                     }
                 }
-                if case let .readings(sleep, pulse) = alarm.healthConnection {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(sleep ? "Sleep stages found" : "No sleep stages in 30 days", systemImage: sleep ? "checkmark.circle" : "clock")
-                        Label(pulse ? "Recent pulse found" : "No pulse in 15 min", systemImage: pulse ? "checkmark.circle" : "clock")
-                        if let checkedAt { Text("Checked " + checkedAt.formatted(.dateTime.hour().minute().second())).foregroundStyle(.secondary) }
-                    }.font(.footnote)
-                    if !sleep { Text("If Sleep is allowed, wear your watch for a night with sleep tracking on.").font(.footnote) }
-                    if !pulse { Text("If Heart Rate is allowed, take a reading in the watch’s Heart Rate app.").font(.footnote) }
-                } else if case let .unavailable(message) = alarm.healthConnection {
-                    Text(message).font(.footnote)
+                if let checkedAt {
+                    Text("Checked " + checkedAt.formatted(.dateTime.hour().minute().second())).font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }

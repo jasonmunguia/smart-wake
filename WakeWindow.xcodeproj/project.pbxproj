@@ -7,21 +7,43 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0EEF1F1C1B657F556B6377FC /* PermissionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92F403625DFC776277E300E /* PermissionUITests.swift */; };
 		448D9BB91E041A3BC080A74F /* Trial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454159A3CEEFE8CA669D4E52 /* Trial.swift */; };
+		6BAED88DABCFEF00BC71C9CE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7243DDE1FEF728BACF248126 /* WakeWindow.swift */; };
 		BDA1F962394DF18703E11A45 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		C0408D6C2C62B1492C15080F /* Alarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FB624C78B3E57AAF389A80D /* Alarm.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F4D13405D5CCCD56ADE80E58 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A242CBAEBFBDEB577ED3E517 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 602F3CBBAE7D7EF5C236C3FF;
+			remoteInfo = WakeWindow;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		0F7ADEBCEB2721EB473CD901 /* WakeWindow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WakeWindow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		454159A3CEEFE8CA669D4E52 /* Trial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Trial.swift; sourceTree = "<group>"; };
 		7243DDE1FEF728BACF248126 /* WakeWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeWindow.swift; sourceTree = "<group>"; };
 		8FB624C78B3E57AAF389A80D /* Alarm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Alarm.swift; sourceTree = "<group>"; };
-		E7243B36A16DEFB7BA647CB7 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		B217E08877D6183376AF66E3 /* PermissionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PermissionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E7243B36A16DEFB7BA647CB7 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		F92F403625DFC776277E300E /* PermissionUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PermissionUITests.swift; path = Tests/PermissionUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		8DA0C8B583C33763498EDC2C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6BAED88DABCFEF00BC71C9CE /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AC5BAFAADED443D33EDD20DC /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -64,6 +86,7 @@
 			isa = PBXGroup;
 			children = (
 				0F7ADEBCEB2721EB473CD901 /* WakeWindow.app */,
+				B217E08877D6183376AF66E3 /* PermissionUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -74,6 +97,7 @@
 				83A8E0C03935E3C3AEF64560 /* Products */,
 				6C0F4BE7DA503E04791775C9 /* Frameworks */,
 				1C4AAFC7AFCE494E36BBDF9F /* Watch */,
+				F92F403625DFC776277E300E /* PermissionUITests.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -96,6 +120,24 @@
 			productName = WakeWindow;
 			productReference = 0F7ADEBCEB2721EB473CD901 /* WakeWindow.app */;
 			productType = "com.apple.product-type.application";
+		};
+		641DC66A5C94AEC53F484297 /* PermissionUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 96BDE01B4B79B0A577355C83 /* Build configuration list for PBXNativeTarget "PermissionUITests" */;
+			buildPhases = (
+				5FF64B1663FD81ED7482A9CC /* Sources */,
+				8DA0C8B583C33763498EDC2C /* Frameworks */,
+				7965CB23555580526A25862D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				54E4CD1065DBC2EEFA10ABD6 /* PBXTargetDependency */,
+			);
+			name = PermissionUITests;
+			productName = PermissionUITests;
+			productReference = B217E08877D6183376AF66E3 /* PermissionUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -122,11 +164,19 @@
 			projectRoot = "";
 			targets = (
 				602F3CBBAE7D7EF5C236C3FF /* WakeWindow */,
+				641DC66A5C94AEC53F484297 /* PermissionUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		7965CB23555580526A25862D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C7B4AD7E36C32D45DC6D65DC /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -137,6 +187,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		5FF64B1663FD81ED7482A9CC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0EEF1F1C1B657F556B6377FC /* PermissionUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		631A938B70B471B62890E0D1 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -149,17 +207,26 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		54E4CD1065DBC2EEFA10ABD6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = WakeWindow;
+			target = 602F3CBBAE7D7EF5C236C3FF /* WakeWindow */;
+			targetProxy = F4D13405D5CCCD56ADE80E58 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
 		0951D9602E3F727F00337CAF /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jasonmunguia.WakeWindow;
 				SDKROOT = watchos;
@@ -291,11 +358,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jasonmunguia.WakeWindow;
 				SDKROOT = watchos;
@@ -303,6 +370,35 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		D2019B4FC910C2EE41A0A3E6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonmunguia.SmartWakeUITests;
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = WakeWindow;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		E243CCE3CEF62D6F231E16FB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonmunguia.SmartWakeUITests;
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = WakeWindow;
 				VALIDATE_PRODUCT = YES;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
@@ -325,6 +421,15 @@
 			buildConfigurations = (
 				8DA003171762B61DD13314BF /* Debug */,
 				2EA1D24FAA4BCE44BEF0583D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		96BDE01B4B79B0A577355C83 /* Build configuration list for PBXNativeTarget "PermissionUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E243CCE3CEF62D6F231E16FB /* Release */,
+				D2019B4FC910C2EE41A0A3E6 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -12,10 +12,10 @@ struct WakeWindow: Identifiable, Codable, Equatable {
 
 enum HealthConnection: Equatable {
     case needsConnection, checking
-    case readings(sleep: Bool, recentPulse: Bool)
+    case readings(sleep: Bool, heart: Bool)
     case unavailable(String)
 
-    var canArm: Bool { self == .readings(sleep: true, recentPulse: true) }
+    var canArm: Bool { self == .readings(sleep: true, heart: true) }
 
     func allowsSwitch(isOn: Bool, anotherAlarmActive: Bool) -> Bool {
         isOn || (canArm && !anotherAlarmActive)
