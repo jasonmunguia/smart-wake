@@ -4,6 +4,42 @@ final class PermissionUITests: XCTestCase {
     func testBlockedAdd() throws { try verifyBlocked("Add window") }
     func testBlockedSwitch() throws { try verifyBlocked("Enable window") }
 
+    func testConfirmedAccessSurvivesSettingsWithAlarmOff() throws {
+        let app = XCUIApplication()
+        app.activate()
+        let window = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Alarm from'")).firstMatch
+        for _ in 0..<8 {
+            if window.exists && window.isHittable { break }
+            app.swipeDown()
+        }
+        try XCTSkipUnless(window.exists && window.value as? String == "0", "Requires a disarmed, ready-to-use window.")
+        let access = app.switches["health-access-switch"].firstMatch
+        for _ in 0..<12 {
+            if access.exists && access.isHittable { break }
+            app.swipeUp()
+        }
+        try XCTSkipUnless(access.exists && access.value as? String == "1", "Requires confirmed Health access.")
+        access.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.NanoSettings")
+        settings.activate()
+        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 5))
+        app.activate()
+        let confirmed = app.staticTexts["Sleep access confirmed by you"]
+        let checking = app.staticTexts["Checking Health…"]
+        XCTAssertTrue(access.waitForExistence(timeout: 5))
+        XCTAssertTrue(checking.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(access.value as? String, "1")
+        // The fresh-watch fixture must retain the user's confirmation after the trip.
+        if app.staticTexts["First night · uses latest time"].exists {
+            XCTAssertTrue(confirmed.exists)
+        }
+        for _ in 0..<8 {
+            if window.exists && window.isHittable { break }
+            app.swipeDown()
+        }
+        XCTAssertEqual(window.value as? String, "0")
+    }
+
     #if targetEnvironment(simulator)
     func testAccessSwitchOpensConsentAndReturnsToApp() throws {
         let app = XCUIApplication()

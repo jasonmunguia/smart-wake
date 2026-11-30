@@ -207,7 +207,6 @@ private struct HealthAccessRow: View {
     @ObservedObject var alarm = Alarm.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var settingsRequest: UUID?
-    @State private var requestedOff = false
     @State private var leftForSettings = false
     @State private var settingsUnavailable = false
 
@@ -236,12 +235,10 @@ private struct HealthAccessRow: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 guard settingsRequest != nil else { return }
-                if phase == .background { leftForSettings = true }
+                if phase != .active { leftForSettings = true }
                 if phase == .active && leftForSettings {
-                    if requestedOff { alarm.discardFirstNightConfirmation() }
                     settingsRequest = nil
                     leftForSettings = false
-                    Task { await alarm.checkHealth() }
                 }
             }
 
@@ -250,16 +247,22 @@ private struct HealthAccessRow: View {
             if alarm.checkingHealth && !alarm.healthConnection.canArm {
                 Text("Checking Health…").font(.footnote)
             } else if alarm.healthConnection == .firstNight {
-                Text("First night · alarm at latest time").font(.footnote)
+                Text("First night · uses latest time").font(.footnote)
             } else if case let .readings(sleep, heart) = alarm.healthConnection, !sleep || !heart {
                 if !sleep { Text("Waiting for a sleep record.").font(.footnote) }
                 if !heart { Text("Waiting for a heart-rate reading.").font(.footnote) }
                 if !sleep && heart {
-                    Text("First night · use the latest time").font(.footnote)
-                    Button("Sleep is on") { alarm.confirmFirstNightSleepAccess() }.accessibilityIdentifier("confirm-first-night")
+                    Button(alarm.sleepConfirmedByUser ? "Use latest time tonight" : "Sleep is on") {
+                        alarm.confirmFirstNightSleepAccess()
+                    }.accessibilityIdentifier("confirm-first-night")
                 }
             } else if case let .unavailable(message) = alarm.healthConnection {
                 Text(message).font(.footnote)
+            }
+            if alarm.sleepConfirmedByUser && alarm.healthSwitchOn {
+                Text("Sleep access confirmed by you").font(.footnote)
+                Button("I turned Sleep off") { alarm.clearSleepConfirmation() }
+                    .accessibilityIdentifier("clear-sleep-confirmation")
             }
         }
 
@@ -269,15 +272,14 @@ private struct HealthAccessRow: View {
         settingsUnavailable = false
         if enable {
             Task {
-                if await alarm.checkHealth(requestAccess: true) { openSettings(disabling: false) }
+                if await alarm.checkHealth(requestAccess: true) { openSettings() }
             }
         } else {
-            openSettings(disabling: true)
+            openSettings()
         }
     }
 
-    private func openSettings(disabling: Bool) {
-        requestedOff = disabling
+    private func openSettings() {
         leftForSettings = false
         settingsRequest = UUID()
         sendSettingsSignal()

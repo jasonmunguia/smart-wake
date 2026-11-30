@@ -22,6 +22,10 @@ enum HealthConnection: Equatable {
 
     var canArm: Bool { self == .firstNight || self == .readings(sleep: true, heart: true) }
 
+    func accessSwitchOn(bothGrantsKnown: Bool, sleepConfirmedByUser: Bool) -> Bool {
+        canArm || bothGrantsKnown || (self == .readings(sleep: false, heart: true) && sleepConfirmedByUser)
+    }
+
     func allowsSwitch(isOn: Bool, anotherAlarmActive: Bool) -> Bool {
         isOn || (canArm && !anotherAlarmActive)
     }

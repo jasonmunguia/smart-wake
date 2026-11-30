@@ -11,6 +11,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     private let windowsKey = "smartwake.windows.v1"
     private let key = "wakewindow.trial.v1"
     private let firstNightConfirmationKey = "smartwake.firstNightSleepConfirmation"
+    private let confirmedSleepAccessKey = "smartwake.confirmedSleepAccess"
     private let health = HKHealthStore()
     private let sleep = HKCategoryType(.sleepAnalysis)
     private let heartRate = HKQuantityType(.heartRate)
@@ -61,7 +62,10 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
 
     @Published private(set) var checkingHealth = false
     @Published private(set) var sleepAndHeartGrantsKnown = false
-    var healthSwitchOn: Bool { healthConnection.canArm || sleepAndHeartGrantsKnown }
+    @Published private(set) var sleepConfirmedByUser = false
+    var healthSwitchOn: Bool {
+        healthConnection.accessSwitchOn(bothGrantsKnown: sleepAndHeartGrantsKnown, sleepConfirmedByUser: sleepConfirmedByUser)
+    }
     @Published private(set) var healthConnection = HealthConnection.needsConnection
     @Published private(set) var recentSleep: [SleepBand] = []
     private var pulseQuery: HKAnchoredObjectQuery?
@@ -101,12 +105,16 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     }
     @MainActor func confirmFirstNightSleepAccess() {
         guard healthConnection == .readings(sleep: false, heart: true) else { return }
+        UserDefaults.standard.set(true, forKey: confirmedSleepAccessKey)
+        sleepConfirmedByUser = true
         UserDefaults.standard.set(Date(), forKey: firstNightConfirmationKey)
         healthConnection = .firstNight
     }
 
-    @MainActor func discardFirstNightConfirmation() {
+    @MainActor func clearSleepConfirmation() {
+        UserDefaults.standard.removeObject(forKey: confirmedSleepAccessKey)
         UserDefaults.standard.removeObject(forKey: firstNightConfirmationKey)
+        sleepConfirmedByUser = false
         if healthConnection == .firstNight { healthConnection = .readings(sleep: false, heart: true) }
     }
 
@@ -157,6 +165,10 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             }
             #endif
             sleepAndHeartGrantsKnown = knownTypes == types
+            // Once Sleep is directly observable, later checks must rely on fresh evidence.
+            if sleepConfirmedByUser && (!readableSleep.isEmpty || !knownTypes.contains(heartRate)) {
+                clearSleepConfirmation()
+            }
             let confirmedAt = UserDefaults.standard.object(forKey: firstNightConfirmationKey) as? Date
             healthConnection = .checked(sleep: !readableSleep.isEmpty, heart: !readableHeart.isEmpty,
                                         confirmedAt: confirmedAt, now: now)
@@ -197,6 +209,11 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             catch { unreadable = true; notice = "Saved trial could not be read. Scheduling paused." }
         }
         let defaults = UserDefaults.standard
+        // Older builds stored the user's confirmation only with first-night setup.
+        if defaults.object(forKey: firstNightConfirmationKey) is Date {
+            defaults.set(true, forKey: confirmedSleepAccessKey)
+        }
+        sleepConfirmedByUser = defaults.bool(forKey: confirmedSleepAccessKey)
         if let data = defaults.data(forKey: windowsKey) {
             do { windows = try JSONDecoder().decode([WakeWindow].self, from: data) }
             catch { unreadable = true; notice = "Saved windows could not be read." }
