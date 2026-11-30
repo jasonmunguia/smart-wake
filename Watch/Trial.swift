@@ -8,7 +8,6 @@ struct WakeWindow: Identifiable, Codable, Equatable {
     var id = UUID()
     var start: Int
     var end: Int
-    var minimum: Int
 }
 
 struct SleepBand: Equatable, Identifiable {
@@ -57,7 +56,7 @@ struct Night: Identifiable, Codable {
     let allowance: Int
     var windowID: UUID?
     var armedAt: Date?
-    var protectedMinutes: Int?
+    var protectedMinutes: Int? // Retained for historical records from the duration-gated trial.
     var estimatedOnset: Date?
     var observedSleepMinutes: Int?
     var batteryStart: Int?
@@ -218,8 +217,6 @@ enum Trigger: String {
         guard !night.closed, night.fired == nil, night.arm != .benchmark, now >= night.earliest else { return nil }
         if now >= night.latest { return .deadline }
         guard night.arm == .adaptive, night.allowance > 0, core,
-              night.estimatedOnset != nil, let minutes = night.observedSleepMinutes,
-              minutes >= (night.protectedMinutes ?? 480),
               night.latest.timeIntervalSince(now) <= Double(night.allowance)*60 else { return nil }
         return .core
     }

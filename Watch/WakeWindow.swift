@@ -35,7 +35,7 @@ struct Home: View {
                                 .disabled(!alarm.isOn(window) && alarm.current?.closed == false)
                         }
                     }
-                    Button { editing = WakeWindow(start: 425, end: 450, minimum: 480) }
+                    Button { editing = WakeWindow(start: 425, end: 450) }
                         label: { Label("Add window", systemImage: "plus") }
                 }
                 NavigationLink { Results() } label: { Label("Results", systemImage: "chart.xyaxis.line") }
@@ -48,7 +48,7 @@ struct Home: View {
                         Text(n.earliest.formatted(date: .abbreviated, time: .shortened))
                         Text("By " + n.latest.formatted(date: .omitted, time: .shortened))
                         if n.arm == .adaptive {
-                            Text(n.allowance > 0 ? "May wake up to " + String(n.allowance) + " min early after your protected sleep time and a fresh Core estimate." : "Learning favors the latest time tonight.")
+                            Text(n.allowance > 0 ? "May wake up to " + String(n.allowance) + " min early if your watch detects Core sleep." : "Learning favors the latest time tonight.")
                         }
                         if n.arm == .benchmark {
                             Text("Use AutoSleep Light Sleep with these bounds. Turn Arousal off. This app stays silent.")
@@ -105,9 +105,6 @@ struct WindowEditor: View {
                 Group {
                     NavigationLink("Earliest · " + clock(draft.start)) { ClockEditor(title: "Earliest", value: $draft.start) }
                     NavigationLink("Latest · " + clock(draft.end)) { ClockEditor(title: "Latest", value: $draft.end) }
-                    Picker("Minimum sleep", selection: $draft.minimum) {
-                        ForEach(Array(stride(from: 420, through: 600, by: 15)), id: \.self) { Text(sleepDuration($0)).tag($0) }
-                    }
                 }.disabled(alarm.isOn(draft))
                 if alarm.isOn(draft) { Text("Switch this window off to edit it.").font(.footnote) }
                 else {
@@ -121,11 +118,6 @@ struct WindowEditor: View {
             }.navigationTitle("Wake window")
         }
     }
-}
-
-private func sleepDuration(_ minutes: Int) -> String {
-    let hours = String(minutes / 60) + " hr"
-    return minutes % 60 == 0 ? hours : hours + " " + String(minutes % 60) + " min"
 }
 
 func clock(_ minutes: Int) -> String {

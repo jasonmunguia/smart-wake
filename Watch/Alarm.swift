@@ -52,14 +52,12 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             catch { unreadable = true; notice = "Saved windows could not be read." }
         } else {
             let window = WakeWindow(start: defaults.object(forKey: "earlyMinutes") as? Int ?? 425,
-                                    end: defaults.object(forKey: "lateMinutes") as? Int ?? 450,
-                                    minimum: defaults.object(forKey: "protectedSleepMinutes") as? Int ?? 480)
+                                    end: defaults.object(forKey: "lateMinutes") as? Int ?? 450)
             windows = [window]
             if !unreadable, let i = nights.indices.last, !nights[i].closed {
                 let cal = Calendar.current
                 windows[0].start = cal.component(.hour, from: nights[i].earliest)*60 + cal.component(.minute, from: nights[i].earliest)
                 windows[0].end = cal.component(.hour, from: nights[i].latest)*60 + cal.component(.minute, from: nights[i].latest)
-                windows[0].minimum = nights[i].protectedMinutes ?? window.minimum
                 nights[i].windowID = window.id
                 save()
             }
@@ -141,7 +139,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         guard let arm = (reuse ? previous?.arm : remaining.randomElement()) else { return }
         let night = Night(block: block, arm: arm, earliest: early, latest: late,
                           allowance: Trial.allowance(history, window: Int(late.timeIntervalSince(early)/60)),
-                          windowID: window.id, armedAt: Date(), protectedMinutes: window.minimum, batteryStart: battery())
+                          windowID: window.id, armedAt: Date(), batteryStart: battery())
         nights = history + [night]
         save()
         if arm == .benchmark {

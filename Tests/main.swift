@@ -20,11 +20,10 @@ func trigger(_ seconds: Double, _ core: Bool = true) -> Trigger? {
     Trigger.decide(n, at: now.addingTimeInterval(seconds), core: core)
 }
 check(trigger(-1) == nil && trigger(299) == nil, "no premature wake")
-check(trigger(300) == nil, "no onset evidence waits")
-n.estimatedOnset = now.addingTimeInterval(-480*60)
-n.observedSleepMinutes = 479
-check(trigger(300) == nil, "late onset protects sleep")
-n.observedSleepMinutes = 480
+check(trigger(300) == .core, "fresh Core can wake without an onset or accumulated duration")
+n.protectedMinutes = 480
+n.observedSleepMinutes = 2
+check(trigger(300) == .core && trigger(300,false) == nil, "legacy duration setting cannot override stage and window")
 check(trigger(300) == .core && trigger(899,false) == nil, "eligible window")
 check(trigger(900,false) == .deadline, "missing motion deadline")
 n.fired = now
@@ -114,7 +113,10 @@ check(PulseSnapshot.measure(recent, at: now).deltaBPM == nil && PulseSnapshot.me
 let oldNight = Data(#"{"id":"3B9DD322-F7F1-4F7A-BB5A-014E0E8B61F2","block":0,"arm":"Fixed","earliest":1,"latest":2,"allowance":0,"closed":true}"#.utf8)
 let legacy = try JSONDecoder().decode(Night.self, from: oldNight)
 check(legacy.windowID == nil && legacy.closed, "previous trial data readable")
-let presets = [WakeWindow(start: 420, end: 435, minimum: 480), WakeWindow(start: 620, end: 645, minimum: 495)]
+let oldWindow = Data(#"{"id":"3B9DD322-F7F1-4F7A-BB5A-014E0E8B61F2","start":420,"end":435,"minimum":480}"#.utf8)
+let migratedWindow = try JSONDecoder().decode(WakeWindow.self, from: oldWindow)
+check(migratedWindow.id == legacy.id && migratedWindow.start == 420 && migratedWindow.end == 435, "retain saved window identity and bounds across upgrade")
+let presets = [WakeWindow(start: 420, end: 435), WakeWindow(start: 620, end: 645)]
 let savedPresets = try JSONDecoder().decode([WakeWindow].self, from: JSONEncoder().encode(presets))
 check(savedPresets == presets && presets[0].id != presets[1].id, "saved windows retain independent settings and identities")
 print("Passed " + String(count) + " checks.")
