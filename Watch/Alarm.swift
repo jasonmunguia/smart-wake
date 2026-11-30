@@ -10,6 +10,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     @Published private(set) var windows: [WakeWindow] = []
     private let windowsKey = "smartwake.windows.v1"
     private let key = "wakewindow.trial.v1"
+    private let firstNightConfirmationKey = "smartwake.firstNightSleepConfirmation"
     private let health = HKHealthStore()
     private let sleep = HKCategoryType(.sleepAnalysis)
     private let heartRate = HKQuantityType(.heartRate)
@@ -44,7 +45,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             if available {
                 let content = UNMutableNotificationContent()
                 content.title = "Smart Wake"
-                content.body = night == nil ? "Alert preview" : (night?.diagnostic == nil ? "Time to wake up." : "Daytime alarm test.")
+                content.body = night == nil ? "Alert preview" : (night?.diagnostic?.hasSuffix("-minute test") == true ? "Daytime alarm test." : "Time to wake up.")
                 content.sound = .default
                 do {
                     try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: night?.id.uuidString ?? "smartwake.preview", content: content, trigger: nil))
@@ -95,6 +96,12 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         let level = watch.batteryLevel
         return (0...1).contains(level) ? Int((level * 100).rounded()) : nil
     }
+    @MainActor func confirmFirstNightSleepAccess() {
+        guard healthConnection == .readings(sleep: false, heart: true) else { return }
+        UserDefaults.standard.set(Date(), forKey: firstNightConfirmationKey)
+        healthConnection = .firstNight
+    }
+
     @MainActor
     func checkHealth(requestAccess: Bool = false, enabling window: WakeWindow? = nil) async {
         guard healthConnection != .checking else { return }
@@ -123,7 +130,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             async let sleepRecords = sleepCheck.result(for: health)
             async let heartRecords = heartCheck.result(for: health)
             let (readableSleep, readableHeart) = try await (sleepRecords, heartRecords)
-            healthConnection = .readings(sleep: !readableSleep.isEmpty, heart: !readableHeart.isEmpty)
+            let confirmedAt = UserDefaults.standard.object(forKey: firstNightConfirmationKey) as? Date
+            healthConnection = .checked(sleep: !readableSleep.isEmpty, heart: !readableHeart.isEmpty,
+                                        confirmedAt: confirmedAt, now: now)
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("SmartWakeCheckAccess") {
                 print("Health read check: sleep=\(!readableSleep.isEmpty), heart=\(!readableHeart.isEmpty)"); fflush(stdout)
@@ -235,10 +244,14 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     func isOn(_ window: WakeWindow) -> Bool {
         current?.windowID == window.id && current?.closed == false
     }
+    var daytimeTestHasRung: Bool {
+        current?.diagnostic?.hasSuffix("-minute test") == true && current?.fired != nil && current?.closed == false
+    }
     @MainActor func setWindow(_ window: WakeWindow, enabled: Bool) async {
         guard enabled != isOn(window) else { return }
         if enabled {
             guard healthConnection.canArm else { return }
+            if daytimeTestHasRung { finish("Completed daytime test") }
             await checkHealth(enabling: window)
         }
         else {
@@ -251,6 +264,14 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         guard healthConnection.canArm, !unreadable, session == nil, current?.closed != false,
               let (early, late) = Trial.bounds(from: window.start, to: window.end, now: Date()) else {
             notice = "Choose a future window 1–28 minutes wide and finish the last night."
+            return
+        }
+        if healthConnection == .firstNight {
+            let night = Night.firstNight(window: window, earliest: early, latest: late, armedAt: Date(), battery: battery())
+            diagnostics.append(night)
+            save()
+            notice = "First night · alarm at " + late.formatted(date: .omitted, time: .shortened)
+            schedule(at: late.addingTimeInterval(-30))
             return
         }
         let previous = nights.last
@@ -326,6 +347,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         let core = latestStage?.permitsEarlyWake(at: now) ?? false
         guard let why = Trigger.decide(n, at: now, core: core) else { return }
         let requested = Date()
+        if n.diagnostic == Night.firstNightName { UserDefaults.standard.removeObject(forKey: firstNightConfirmationKey) }
         object.notifyUser(hapticType: .notification, repeatHandler: nil)
         requestAlarmSound(for: n)
         #if DEBUG

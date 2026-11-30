@@ -11,11 +11,16 @@ struct WakeWindow: Identifiable, Codable, Equatable {
 }
 
 enum HealthConnection: Equatable {
-    case needsConnection, checking
+    case needsConnection, checking, firstNight
     case readings(sleep: Bool, heart: Bool)
     case unavailable(String)
 
-    var canArm: Bool { self == .readings(sleep: true, heart: true) }
+    static func checked(sleep: Bool, heart: Bool, confirmedAt: Date?, now: Date) -> Self {
+        if heart, let confirmedAt, (0..<86400).contains(now.timeIntervalSince(confirmedAt)) { return .firstNight }
+        return .readings(sleep: sleep, heart: heart)
+    }
+
+    var canArm: Bool { self == .firstNight || self == .readings(sleep: true, heart: true) }
 
     func allowsSwitch(isOn: Bool, anotherAlarmActive: Bool) -> Bool {
         isOn || (canArm && !anotherAlarmActive)
@@ -101,6 +106,12 @@ struct Night: Identifiable, Codable {
     var afternoon: Int?
     var reactionMS: Int?
     var reactionAt: Date?
+    static let firstNightName = "First night"
+    static func firstNight(window: WakeWindow, earliest: Date, latest: Date, armedAt: Date, battery: Int?) -> Self {
+        Self(block: -1, arm: .fixed, earliest: earliest, latest: latest, allowance: 0, windowID: window.id,
+             armedAt: armedAt, batteryStart: battery, diagnostic: firstNightName)
+    }
+
     var earlyMinutes: Double? { fired.map { max(0, latest.timeIntervalSince($0) / 60) } }
     var usable: Bool {
         guard let fired, let ratedAt, grogginess != nil, wokeToAssignedAlarm == true else { return false }

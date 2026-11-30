@@ -32,7 +32,7 @@ struct Home: View {
                                     Text(clock(window.start)).font(.headline)
                                     Text("to " + clock(window.end)).font(.caption).foregroundStyle(.secondary)
                                     if alarm.isOn(window), let arm = alarm.current?.arm {
-                                        Text(arm == .benchmark ? "Set in AutoSleep" : arm.rawValue).font(.caption2)
+                                        Text(alarm.current?.diagnostic == Night.firstNightName ? "At latest time" : (arm == .benchmark ? "Set in AutoSleep" : arm.rawValue)).font(.caption2)
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -56,7 +56,7 @@ struct Home: View {
                               }))
                                 .labelsHidden().toggleStyle(.switch).tint(.green)
                                 .accessibilityLabel("Alarm from " + clock(window.start) + " to " + clock(window.end))
-                                .disabled(!alarm.healthConnection.allowsSwitch(isOn: alarm.isOn(window), anotherAlarmActive: alarm.current?.closed == false))
+                                .disabled(!alarm.healthConnection.allowsSwitch(isOn: alarm.isOn(window), anotherAlarmActive: alarm.current?.closed == false && !alarm.daytimeTestHasRung))
                             }
                         }
                     }
@@ -139,7 +139,7 @@ struct Home: View {
                 }
                 if alarm.healthConnection.canArm {
                     Section("Sleep & heart access") {
-                        Label("Connected", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
+                        Label(alarm.healthConnection == .firstNight ? "Ready for first night" : "Connected", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
                             .id("health-access")
                     }
                 } else { HealthAccessRow() }
@@ -239,7 +239,10 @@ private struct HealthAccessRow: View {
                         Label(sleep ? "Sleep readable" : "Waiting for sleep data", systemImage: sleep ? "checkmark.circle" : "clock")
                         Label(heart ? "Heart rate readable" : "Waiting for heart data", systemImage: heart ? "checkmark.circle" : "clock")
                     }.font(.footnote)
-                    if !sleep { Text("Sleep already on? If there’s no sleep record yet, wear your watch for a night with sleep tracking on.").font(.footnote) }
+                    if !sleep && heart {
+                        Text("Sleep is on in Apple’s settings? Confirm once to use your latest time tonight.").font(.footnote)
+                        Button("Sleep is on") { alarm.confirmFirstNightSleepAccess() }.accessibilityIdentifier("confirm-first-night")
+                    }
                     if !heart { Text("Heart Rate already on? Open the watch’s Heart Rate app and take a reading.").font(.footnote) }
                 } else if case let .unavailable(message) = alarm.healthConnection {
                     Text(message).font(.footnote)
