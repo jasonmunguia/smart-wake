@@ -1,0 +1,120 @@
+import Foundation
+
+var count = 0
+func check(_ condition: Bool, _ name: String) {
+    guard condition else { fatalError("Failed: " + name) }
+    count += 1
+}
+var cal = Calendar(identifier: .gregorian)
+cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+let now = ISO8601DateFormatter().date(from: "2026-11-29T07:00:00Z")!
+let dates = Trial.bounds(from: 1435, to: 10, now: now, calendar: cal)!
+check(dates.1.timeIntervalSince(dates.0) == 900, "overnight window")
+check(Trial.bounds(from: 600, to: 600, now: now) == nil, "zero window")
+check(Trial.bounds(from: 600, to: 629, now: now) == nil, "platform time limit")
+check(Trial.bounds(from: -1, to: 10, now: now) == nil, "invalid start")
+let spring = ISO8601DateFormatter().date(from: "2026-03-08T07:00:00Z")!
+check(Trial.bounds(from: 115, to: 125, now: spring, calendar: cal) == nil, "DST missing end")
+var n = Night(block: 0, arm: .adaptive, earliest: now, latest: now.addingTimeInterval(900), allowance: 10)
+func trigger(_ seconds: Double, _ core: Bool = true) -> Trigger? {
+    Trigger.decide(n, at: now.addingTimeInterval(seconds), core: core)
+}
+check(trigger(-1) == nil && trigger(299) == nil, "no premature wake")
+check(trigger(300) == nil, "no onset evidence waits")
+n.estimatedOnset = now.addingTimeInterval(-480*60)
+n.observedSleepMinutes = 479
+check(trigger(300) == nil, "late onset protects sleep")
+n.observedSleepMinutes = 480
+check(trigger(300) == .core && trigger(899,false) == nil, "eligible window")
+check(trigger(900,false) == .deadline, "missing motion deadline")
+n.fired = now
+check(trigger(900) == nil, "no duplicate")
+n.fired = nil
+n.closed = true
+check(trigger(900) == nil, "skip")
+var history = [Night]()
+for block in 0..<3 {
+    for arm in [Arm.fixed,.adaptive,.benchmark] {
+        var row = Night(block: block, arm: arm, earliest: now, latest: now.addingTimeInterval(900), allowance: 10)
+        check(Trial.next(history).1.contains(arm), "allocation without replacement")
+        if arm == .fixed {
+            check(Trigger.decide(row, at: now.addingTimeInterval(880), core: true) == nil, "fixed ignores motion")
+        }
+        if arm == .benchmark {
+            check(Trigger.decide(row, at: row.latest, core: true) == nil, "benchmark silent")
+        }
+        row.fired = row.latest.addingTimeInterval(arm == .adaptive ? -300 : 0)
+        row.wokeToAssignedAlarm = true
+        row.ratedAt = row.fired
+        row.grogginess = arm == .adaptive ? 3 : 5
+        row.afternoon = 4
+        row.closed = true
+        history.append(row)
+    }
+}
+check(Trial.allowance([],window: 25) == 10, "conservative start")
+check(Trial.allowance(history,window: 25) == 10, "five-minute wins do not justify a 25-minute wake")
+var longer = history
+for i in longer.indices where longer[i].arm == .adaptive {
+    longer[i].fired = longer[i].latest.addingTimeInterval(-720)
+    longer[i].ratedAt = longer[i].fired
+}
+check(Trial.allowance(longer,window: 25) == 17 && Trial.allowance(longer,window: 8) == 8, "gradual expansion within bounds")
+var fallback = history
+fallback[1].fired = fallback[1].latest
+fallback[1].ratedAt = fallback[1].fired
+fallback[1].grogginess = 9
+check(Trial.comparisons(fallback) == [-4,2,2], "retain deadline fallbacks within assigned blocks")
+check(Trial.comparisons(fallback, against: .benchmark) == [-4,2,2], "benchmark matched by block")
+check(Trial.allowance(fallback,window: 25) <= 10, "insufficient actual early wakes cannot expand allowance")
+var backup = history
+backup[0].wokeToAssignedAlarm = false
+check(Trial.comparisons(backup).count == 2, "exclude backup alarm wake")
+var late = history
+late[0].ratedAt = now.addingTimeInterval(4000)
+check(Trial.comparisons(late).count == 2, "exclude late rating")
+for i in history.indices where history[i].arm == .adaptive { history[i].afternoon = 7 }
+check(Trial.allowance(history,window: 25) == 0, "daytime penalty")
+for i in history.indices where history[i].arm == .adaptive { history[i].afternoon = nil }
+check(Trial.allowance(history,window: 25) == 10, "unmeasured daytime limits exposure")
+for i in history.indices where history[i].arm == .adaptive { history[i].grogginess = 6 }
+check(Trial.allowance(history,window: 25) == 0, "prefer more sleep after poor outcomes")
+check(StageEstimate(core: true,end: now).permitsEarlyWake(at: now), "fresh core stage")
+check(!StageEstimate(core: false,end: now).permitsEarlyWake(at: now), "other stage")
+check(!StageEstimate(core: true,end: now.addingTimeInterval(-31)).permitsEarlyWake(at: now), "stale stage")
+check(!StageEstimate(core: true,end: now.addingTimeInterval(1)).permitsEarlyWake(at: now), "future stage")
+func interval(_ a: Double, _ b: Double) -> DateInterval {
+    DateInterval(start: now.addingTimeInterval(a*60), end: now.addingTimeInterval(b*60))
+}
+let episode = SleepEpisode.current(intervals: [interval(-300,-290), interval(-131,-90), interval(-100,-80), interval(-70,0)], since: now.addingTimeInterval(-400*60), at: now)
+check(episode?.minutes == 121 && episode?.onset == now.addingTimeInterval(-131*60), "ignore separate nap, merge overlap, exclude awake gap")
+check(SleepEpisode.current(intervals: [interval(-600,-500)], since: now.addingTimeInterval(-700*60), at: now) == nil, "stale episode")
+let restored = try JSONDecoder().decode([Night].self, from: JSONEncoder().encode(history))
+check(Trial.comparisons(restored) == Trial.comparisons(history), "persistent learning state")
+func band(_ first: Double, _ last: Double, _ stage: String) -> SleepBand {
+    SleepBand(start: now.addingTimeInterval(first), end: now.addingTimeInterval(last), stage: stage)
+}
+let bands = SleepBand.timeline([band(-10, 50, "Core"), band(20, 60, "Core"),
+                                band(40, 45, "REM"), band(75, 110, "Deep")],
+                               from: now, to: now.addingTimeInterval(100))
+check(bands == [band(0, 40, "Core"), band(45, 60, "Core"), band(75, 100, "Deep")], "merged duplicates, clipped to night, preserved gaps and ambiguous stages")
+check(SleepBand.timeline([], from: now, to: now.addingTimeInterval(60)).isEmpty, "empty history never fabricates stages")
+let trailingConflict = SleepBand.timeline([band(-70, 0, "Core"), band(-10, 0, "Awake")], from: now.addingTimeInterval(-90), to: now)
+check(StageEstimate.latest(in: trailingConflict, lastSampleEnd: now) == nil, "conflict at newest sample blocks an older fresh Core tail")
+check(StageEstimate.latest(in: [band(-29,0,"Core")], lastSampleEnd: now)?.permitsEarlyWake(at: now) == false, "brief unambiguous tail alone cannot wake")
+check(StageEstimate.latest(in: [band(-30,0,"Core")], lastSampleEnd: now)?.permitsEarlyWake(at: now) == true, "thirty seconds of unambiguous Core is eligible")
+func pulse(_ seconds: Double, _ bpm: Double) -> (Date, Double) { (now.addingTimeInterval(-seconds), bpm) }
+let baseline = [pulse(1000,52), pulse(2000,55), pulse(3000,58)]
+let recent = [pulse(60,65), pulse(500,69)]
+let measured = PulseSnapshot.measure(baseline + recent + [pulse(-10,140), pulse(5500,160)], at: now)
+check(measured.ageSeconds == 60 && measured.deltaBPM == 12, "same-night median difference ignores future and expired readings")
+check(PulseSnapshot.measure(baseline + [pulse(60,65),pulse(61,66)], at: now).deltaBPM == nil, "one burst cannot simulate coverage")
+check(PulseSnapshot.measure(baseline + [pulse(301,65),pulse(510,69)], at: now).deltaBPM == nil, "stale pulse remains observationally unavailable")
+check(PulseSnapshot.measure(recent, at: now).deltaBPM == nil && PulseSnapshot.measure([], at: now).ageSeconds == nil, "absent baseline and empty readings remain missing")
+let oldNight = Data(#"{"id":"3B9DD322-F7F1-4F7A-BB5A-014E0E8B61F2","block":0,"arm":"Fixed","earliest":1,"latest":2,"allowance":0,"closed":true}"#.utf8)
+let legacy = try JSONDecoder().decode(Night.self, from: oldNight)
+check(legacy.windowID == nil && legacy.closed, "previous trial data readable")
+let presets = [WakeWindow(start: 420, end: 435, minimum: 480), WakeWindow(start: 620, end: 645, minimum: 495)]
+let savedPresets = try JSONDecoder().decode([WakeWindow].self, from: JSONEncoder().encode(presets))
+check(savedPresets == presets && presets[0].id != presets[1].id, "saved windows retain independent settings and identities")
+print("Passed " + String(count) + " checks.")

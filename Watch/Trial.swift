@@ -1,0 +1,226 @@
+import Foundation
+
+enum Arm: String, CaseIterable, Codable {
+    case adaptive = "Adaptive", fixed = "Fixed", benchmark = "AutoSleep"
+}
+
+struct WakeWindow: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var start: Int
+    var end: Int
+    var minimum: Int
+}
+
+struct SleepBand: Equatable, Identifiable {
+    let start: Date
+    let end: Date
+    let stage: String
+    var id: Date { start }
+
+    // Merge duplicates and leave gaps wherever sources disagree.
+    static func timeline(_ samples: [Self], from start: Date, to end: Date) -> [Self] {
+        guard start < end else { return [] }
+        var changes: [Date: [String: Int]] = [:]
+        for sample in samples {
+            let a = max(start, sample.start), b = min(end, sample.end)
+            guard a < b else { continue }
+            changes[a, default: [:]][sample.stage, default: 0] += 1
+            changes[b, default: [:]][sample.stage, default: 0] -= 1
+        }
+        var active: [String: Int] = [:]
+        var result: [Self] = []
+        var previous = start
+        for date in changes.keys.sorted() {
+            if previous < date, active.count == 1, let stage = active.keys.first {
+                var lower = previous
+                if let last = result.last, last.end == previous, last.stage == stage {
+                    lower = result.removeLast().start
+                }
+                result.append(Self(start: lower, end: date, stage: stage))
+            }
+            for (stage, delta) in changes[date] ?? [:] {
+                active[stage, default: 0] += delta
+                if active[stage] == 0 { active.removeValue(forKey: stage) }
+            }
+            previous = date
+        }
+        return result
+    }
+}
+
+struct Night: Identifiable, Codable {
+    var id = UUID()
+    let block: Int
+    let arm: Arm
+    let earliest: Date
+    let latest: Date
+    let allowance: Int
+    var windowID: UUID?
+    var armedAt: Date?
+    var protectedMinutes: Int?
+    var estimatedOnset: Date?
+    var observedSleepMinutes: Int?
+    var batteryStart: Int?
+    var batteryEnd: Int?
+    var batteryEndAt: Date?
+    var stageReads: Int?
+    var freshestStageSeconds: Double?
+    var stageError: String?
+    var pulseAtAlarm: PulseSnapshot?
+    var diagnostic: String?
+    var fired: Date?
+    var reason: String?
+    var closed = false
+    var wokeToAssignedAlarm: Bool?
+    var grogginess: Int?
+    var ratedAt: Date?
+    var afternoon: Int?
+    var reactionMS: Int?
+    var reactionAt: Date?
+    var earlyMinutes: Double? { fired.map { max(0, latest.timeIntervalSince($0) / 60) } }
+    var usable: Bool {
+        guard let fired, let ratedAt, grogginess != nil, wokeToAssignedAlarm == true else { return false }
+        return fired >= earliest && fired <= latest.addingTimeInterval(10)
+            && (0...1800).contains(ratedAt.timeIntervalSince(fired))
+    }
+}
+
+struct Trial {
+    static func bounds(from start: Int, to end: Int, now: Date, calendar: Calendar = .current) -> (Date, Date)? {
+        guard (0..<1440).contains(start), (0..<1440).contains(end),
+              (1...28).contains((end - start + 1440) % 1440),
+              let earliest = calendar.nextDate(after: now, matching: DateComponents(hour: start/60, minute: start%60, second: 0), matchingPolicy: .strict),
+              let latest = calendar.nextDate(after: earliest, matching: DateComponents(hour: end/60, minute: end%60, second: 0), matchingPolicy: .strict),
+              latest.timeIntervalSince(earliest) <= 28*60, latest.timeIntervalSince(now) < 36*3600 else { return nil }
+        return (earliest, latest)
+    }
+
+    static func next(_ nights: [Night]) -> (Int, [Arm]) {
+        let block = nights.count / 3
+        let used = nights.filter { $0.block == block }.map(\.arm)
+        return (block, Arm.allCases.filter { !used.contains($0) })
+    }
+
+    // Keep adaptive deadline nights in the comparison. Selecting only early
+    // triggers would condition the result on what the policy happened to do.
+    static func pairedNights(_ nights: [Night], against comparator: Arm = .fixed) -> [(Night, Night)] {
+        let blocks = Dictionary(grouping: nights, by: \.block)
+        return blocks.keys.sorted().compactMap { key in
+            guard let block = blocks[key] else { return nil }
+            guard let a = block.first(where: { $0.arm == .adaptive && $0.usable }),
+                  let f = block.first(where: { $0.arm == comparator && $0.usable }) else { return nil }
+            return (a, f)
+        }
+    }
+
+    static func comparisons(_ nights: [Night], against comparator: Arm = .fixed) -> [Double] {
+        pairedNights(nights, against: comparator).compactMap { a, f in
+            guard let ag = a.grogginess, let fg = f.grogginess else { return nil }
+            return Double(fg - ag)
+        }
+    }
+
+    static func allowance(_ nights: [Night], window: Int) -> Int {
+        let pairs = comparisons(nights)
+        guard pairs.count >= 3 else { return min(10, window) }
+        let matched = pairedNights(nights)
+        let daytime = matched.compactMap { a, f -> Double? in
+            guard let adaptive = a.afternoon, let fixed = f.afternoon else { return nil }
+            return Double(adaptive - fixed)
+        }
+        let daytimeWorse = daytime.count >= 3 && daytime.reduce(0,+) >= Double(daytime.count)
+        let probe = next(nights).0.isMultiple(of: 4) ? min(5, window) : 0
+        if daytimeWorse { return probe }
+        let early = matched.filter { ($0.0.earlyMinutes ?? 0) >= 1 }
+        guard early.count >= 3 else { return min(10, window) }
+        guard pairs.reduce(0,+) >= Double(pairs.count),
+              pairs.filter({ $0 >= 1 }).count * 3 >= pairs.count * 2 else { return probe }
+        // Extend only beyond leads that repeatedly worked, with both outcomes recorded.
+        let supported = early.compactMap { a, f -> Double? in
+            guard let ag = a.grogginess, let fg = f.grogginess, ag < fg,
+                  let ad = a.afternoon, let fd = f.afternoon, ad <= fd else { return nil }
+            return a.earlyMinutes
+        }.sorted()
+        guard supported.count >= 3 else { return min(10, window) }
+        return min(window, max(10, Int(supported[(supported.count - 1)/2]) + 5))
+    }
+}
+
+// Compare native watch readings available before the alert to the same night's baseline.
+// Passive samples can be sparse. Missing coverage yields a missing feature.
+struct PulseSnapshot: Codable {
+    let ageSeconds: Double?
+    let deltaBPM: Double?
+
+    static func measure(_ samples: [(Date, Double)], at now: Date) -> Self {
+        var minutes: [Int: [Double]] = [:]
+        var freshest: Double?
+        for (date, bpm) in samples where bpm.isFinite && bpm > 0 {
+            let age = now.timeIntervalSince(date)
+            guard (0..<5400).contains(age) else { continue }
+            freshest = min(freshest ?? age, age)
+            minutes[Int(age / 60), default: []].append(bpm)
+        }
+        func median(_ values: [Double]) -> Double {
+            let sorted = values.sorted()
+            return (sorted[(sorted.count - 1)/2] + sorted[sorted.count/2]) / 2
+        }
+        let recent = minutes.filter { $0.key < 15 }.values.map(median)
+        let baseline = minutes.filter { $0.key >= 15 }.values.map(median)
+        guard let freshest, freshest <= 300, recent.count >= 2, baseline.count >= 3 else {
+            return Self(ageSeconds: freshest, deltaBPM: nil)
+        }
+        return Self(ageSeconds: freshest, deltaBPM: median(recent) - median(baseline))
+    }
+}
+
+struct StageEstimate {
+    let core: Bool
+    let end: Date
+    func permitsEarlyWake(at now: Date) -> Bool {
+        core && (0...30).contains(now.timeIntervalSince(end))
+    }
+
+    static func latest(in clean: [SleepBand], lastSampleEnd: Date?) -> Self? {
+        guard let band = clean.last, band.end == lastSampleEnd else { return nil }
+        return Self(core: band.stage == "Core" && band.end.timeIntervalSince(band.start) >= 30, end: band.end)
+    }
+}
+
+// Count only recorded asleep time in the current episode. Overlapping stages
+// count once. A gap of an hour starts a separate episode (prototype rule).
+struct SleepEpisode {
+    let onset: Date
+    let minutes: Int
+
+    static func current(intervals: [DateInterval], since start: Date, at now: Date) -> Self? {
+        var onset: Date?
+        var end = start
+        var seconds: TimeInterval = 0
+        for interval in intervals.sorted(by: { $0.start < $1.start }) {
+            let lower = max(start, interval.start)
+            guard interval.end <= now, interval.end > lower else { continue }
+            if onset == nil || lower.timeIntervalSince(end) >= 3600 {
+                onset = lower
+                seconds = 0
+            }
+            seconds += max(0, interval.end.timeIntervalSince(max(lower, end)))
+            end = max(end, interval.end)
+        }
+        guard let onset, now.timeIntervalSince(end) < 3600 else { return nil }
+        return Self(onset: onset, minutes: Int(seconds / 60))
+    }
+}
+
+enum Trigger: String {
+    case core = "Recent Apple Watch Core estimate", deadline = "Deadline"
+    static func decide(_ night: Night, at now: Date, core: Bool) -> Self? {
+        guard !night.closed, night.fired == nil, night.arm != .benchmark, now >= night.earliest else { return nil }
+        if now >= night.latest { return .deadline }
+        guard night.arm == .adaptive, night.allowance > 0, core,
+              night.estimatedOnset != nil, let minutes = night.observedSleepMinutes,
+              minutes >= (night.protectedMinutes ?? 480),
+              night.latest.timeIntervalSince(now) <= Double(night.allowance)*60 else { return nil }
+        return .core
+    }
+}
