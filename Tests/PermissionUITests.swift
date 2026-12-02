@@ -4,42 +4,6 @@ final class PermissionUITests: XCTestCase {
     func testBlockedAdd() throws { try verifyBlocked("Add window") }
     func testBlockedSwitch() throws { try verifyBlocked("Enable window") }
 
-    func testConfirmedAccessSurvivesSettingsWithAlarmOff() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["SMART_WAKE_TEST_SETTINGS_HELPER"] == "1", "Requires a running Settings helper.")
-        let app = XCUIApplication()
-        app.activate()
-        let window = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Alarm from'")).firstMatch
-        for _ in 0..<8 {
-            if window.exists && window.isHittable { break }
-            app.swipeDown()
-        }
-        try XCTSkipUnless(window.exists && window.value as? String == "0", "Requires a disarmed, ready-to-use window.")
-        let access = app.switches["health-access-switch"].firstMatch
-        for _ in 0..<12 {
-            if access.exists && access.isHittable { break }
-            app.swipeUp()
-        }
-        try XCTSkipUnless(access.exists && access.value as? String == "1", "Requires confirmed Health access.")
-        access.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let settings = XCUIApplication(bundleIdentifier: "com.apple.NanoSettings")
-        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 12))
-        app.activate()
-        let confirmed = app.staticTexts["Sleep access confirmed by you"]
-        let checking = app.staticTexts["Checking Health…"]
-        XCTAssertTrue(access.waitForExistence(timeout: 5))
-        XCTAssertTrue(checking.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(access.value as? String, "1")
-        // The fresh-watch fixture must retain the user's confirmation after the trip.
-        if app.staticTexts["First night · uses latest time"].exists {
-            XCTAssertTrue(confirmed.exists)
-        }
-        for _ in 0..<8 {
-            if window.exists && window.isHittable { break }
-            app.swipeDown()
-        }
-        XCTAssertEqual(window.value as? String, "0")
-    }
-
     #if targetEnvironment(simulator)
     func testSunrisePrecedesTheWakeWindowControls() {
         let app = XCUIApplication()
@@ -77,19 +41,14 @@ final class PermissionUITests: XCTestCase {
             done.tap()
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         }
-        #if SMART_WAKE_STORE
-        let recorded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [recorded], timeout: 5), .completed)
+        let recovery = app.staticTexts["health-permission-recovery"]
+        XCTAssertTrue(recovery.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.isEnabled)
         XCTAssertEqual(toggle.value as? String, "0")
-        #else
-        if firstRequest { tapAccess() }
-        if ProcessInfo.processInfo.environment["SMART_WAKE_TEST_SETTINGS_HELPER"] == "1" {
-            let settings = XCUIApplication(bundleIdentifier: "com.apple.NanoSettings")
-            XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 12))
-        } else {
-            XCTAssertTrue(app.staticTexts["Settings connection unavailable."].waitForExistence(timeout: 12))
-        }
-        #endif
+        tapAccess()
+        XCTAssertTrue(recovery.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertEqual(app.state, .runningForeground)
     }
 
     func testAccessSwitchOpensConsentAndReturnsToApp() throws {
@@ -108,12 +67,7 @@ final class PermissionUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Health Access", "Heart Rate")
         ).firstMatch
         if !consent.waitForExistence(timeout: 4) {
-            #if SMART_WAKE_STORE
-            XCTAssertFalse(toggle.isEnabled, app.debugDescription)
-            #else
-            let unavailable = app.staticTexts["Settings connection unavailable."]
-            XCTAssertTrue(unavailable.waitForExistence(timeout: 12), app.debugDescription)
-            #endif
+            XCTAssertTrue(app.staticTexts["health-permission-recovery"].waitForExistence(timeout: 5))
         } else {
             let cancel = system.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cancel"])).firstMatch
             XCTAssertTrue(cancel.exists, system.debugDescription)
@@ -155,15 +109,20 @@ final class PermissionGrantUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let toggle = app.switches["health-access-switch"].firstMatch
-        for _ in 0..<12 {
-            if toggle.exists && toggle.isHittable { break }
-            app.swipeUp()
+        func scrollToAccess() {
+            for _ in 0..<12 {
+                if toggle.exists && toggle.isHittable { return }
+                app.swipeUp()
+            }
         }
-        try XCTSkipUnless(toggle.exists && toggle.value as? String == "0", "Requires an unconnected simulator.")
+        scrollToAccess()
+        XCTAssertTrue(toggle.isEnabled)
+        XCTAssertEqual(toggle.value as? String, "0")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
         let review = system.buttons["Review"]
-        try XCTSkipUnless(review.waitForExistence(timeout: 5), "Apple has already handled this simulator’s permission request.")
+        if app.staticTexts["health-permission-recovery"].exists { throw XCTSkip("This simulator has already answered the permission request.") }
+        XCTAssertTrue(review.waitForExistence(timeout: 6), system.debugDescription)
         review.tap()
         let all = system.cells["UIA.Health.WatchAuthSheet.SwitchCellALL_REQUESTED_DATA"]
         XCTAssertTrue(all.waitForExistence(timeout: 4), system.debugDescription)
@@ -180,8 +139,28 @@ final class PermissionGrantUITests: XCTestCase {
         let done = system.cells["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 4), system.debugDescription)
         done.tap()
-        let green = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [green], timeout: 8), .completed, app.debugDescription)
+        func expectValue(_ value: String) {
+            let state = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@ AND enabled == true", value), object: toggle)
+            XCTAssertEqual(XCTWaiter.wait(for: [state], timeout: 8), .completed, app.debugDescription)
+        }
+        expectValue("1")
+        toggle.tap()
+        expectValue("0")
+        XCTAssertTrue(app.staticTexts["Paused in Smart Wake."].exists)
+        app.terminate()
+        app.launch()
+        scrollToAccess()
+        expectValue("0")
+        XCTAssertTrue(app.staticTexts["Paused in Smart Wake."].exists)
+        toggle.tap()
+        expectValue("1")
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertFalse(review.exists)
+        XCTAssertFalse(app.staticTexts["health-permission-recovery"].exists)
+        app.terminate()
+        app.launch()
+        scrollToAccess()
+        expectValue("1")
     }
 }
 #endif

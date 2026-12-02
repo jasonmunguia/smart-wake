@@ -97,6 +97,7 @@ struct Night: Identifiable, Codable {
     var stageReads: Int?
     var freshestStageSeconds: Double?
     var stageError: String?
+    var healthWasPaused: Bool?
     var pulseAtAlarm: PulseSnapshot?
     var chimeStarted: Bool?
     var soundNotificationRequested: Bool?
@@ -118,7 +119,7 @@ struct Night: Identifiable, Codable {
 
     var earlyMinutes: Double? { fired.map { max(0, latest.timeIntervalSince($0) / 60) } }
     var usable: Bool {
-        guard let fired, let ratedAt, grogginess != nil, wokeToAssignedAlarm == true else { return false }
+        guard healthWasPaused != true, let fired, let ratedAt, grogginess != nil, wokeToAssignedAlarm == true else { return false }
         return fired >= earliest && fired <= latest.addingTimeInterval(10)
             && (0...1800).contains(ratedAt.timeIntervalSince(fired))
     }
@@ -253,10 +254,10 @@ struct SleepEpisode {
 
 enum Trigger: String {
     case core = "Recent Apple Watch Core estimate", deadline = "Deadline"
-    static func decide(_ night: Night, at now: Date, core: Bool) -> Self? {
+    static func decide(_ night: Night, at now: Date, core: Bool, healthDataPaused: Bool = false) -> Self? {
         guard !night.closed, night.fired == nil, night.arm != .benchmark, now >= night.earliest else { return nil }
         if now >= night.latest { return .deadline }
-        guard night.arm == .adaptive, night.allowance > 0, core,
+        guard !healthDataPaused, night.arm == .adaptive, night.allowance > 0, core,
               night.latest.timeIntervalSince(now) <= Double(night.allowance)*60 else { return nil }
         return .core
     }

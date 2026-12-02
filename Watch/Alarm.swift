@@ -63,8 +63,11 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     @Published private(set) var checkingHealth = false
     @Published private(set) var sleepAndHeartGrantsKnown = false
     @Published private(set) var sleepConfirmedByUser = false
+    @Published private(set) var healthDataPaused = UserDefaults.standard.bool(forKey: "smartwake.healthDataPaused")
+    @Published private(set) var showHealthRecovery = false
+    private var healthRevision = 0
     var healthSwitchOn: Bool {
-        healthConnection.accessSwitchOn(bothGrantsKnown: sleepAndHeartGrantsKnown, sleepConfirmedByUser: sleepConfirmedByUser)
+        !healthDataPaused && healthConnection.accessSwitchOn(bothGrantsKnown: sleepAndHeartGrantsKnown, sleepConfirmedByUser: sleepConfirmedByUser)
     }
     @Published private(set) var healthConnection = HealthConnection.needsConnection
     @Published private(set) var recentSleep: [SleepBand] = []
@@ -119,38 +122,55 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     }
 
     @Published private(set) var requestingHealthAccess = false
-    @Published private(set) var healthChoicesRecorded = false
     @MainActor private var healthReadTask: Task<Void, Never>?
 
-    // A completed request describes whether Apple needs to ask again, never the user's choices.
-    @MainActor func needsSettingsForHealthAccess() async -> Bool {
-        guard !requestingHealthAccess else { return false }
+    @MainActor func setHealthDataEnabled(_ enabled: Bool) async {
+        guard !requestingHealthAccess else { return }
+        showHealthRecovery = false
+        if !enabled {
+            healthDataPaused = true
+            UserDefaults.standard.set(true, forKey: "smartwake.healthDataPaused")
+            healthRevision += 1
+            healthReadTask?.cancel()
+            stopHealthSampling()
+            recentSleep = []
+            sleepAndHeartGrantsKnown = false
+            healthConnection = .needsConnection
+            if let night = current, !night.closed, night.fired == nil, night.arm == .adaptive {
+                update(night.id) { $0.healthWasPaused = true }
+            }
+            return
+        }
+
         requestingHealthAccess = true
         defer { requestingHealthAccess = false }
+        healthDataPaused = false
+        UserDefaults.standard.set(false, forKey: "smartwake.healthDataPaused")
         guard HKHealthStore.isHealthDataAvailable() else {
             await checkHealth()
-            return false
+            return
         }
         do {
             let types: Set<HKObjectType> = [sleep, heartRate]
-            if try await health.statusForAuthorizationRequest(toShare: [], read: types) == .unnecessary {
-                healthChoicesRecorded = true
-                return true
+            if try await health.statusForAuthorizationRequest(toShare: [], read: types) != .unnecessary {
+                try await health.requestAuthorization(toShare: [], read: types)
             }
-            try await health.requestAuthorization(toShare: [], read: types)
             await checkHealth(afterPermissionChange: true)
-        } catch {
-            if (error as? HKError)?.code == .errorUserCanceled {
-                await checkHealth(afterPermissionChange: true)
-            } else {
-                notice = error.localizedDescription
+            if case .readings = healthConnection { showHealthRecovery = !healthSwitchOn }
+            if healthSwitchOn, let object = session, object.state == .running,
+               let night = current, !night.closed, night.fired == nil, Date() < night.latest {
+                startHealthSampling(object, for: night)
             }
+        } catch {
+            if (error as? HKError)?.code != .errorUserCanceled { notice = error.localizedDescription }
+            await checkHealth(afterPermissionChange: true)
         }
-        return false
     }
 
     @MainActor func checkHealth(enabling window: WakeWindow? = nil, afterPermissionChange: Bool = false) async {
+        let revision = healthRevision
         if afterPermissionChange { await healthReadTask?.value }
+        guard !healthDataPaused, revision == healthRevision else { return }
         if healthReadTask == nil {
             checkingHealth = true
             healthReadTask = Task { @MainActor in
@@ -160,7 +180,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             }
         }
         await healthReadTask?.value
-        if let window, healthConnection.canArm, windows.contains(window), !isOn(window) {
+        if let window, revision == healthRevision, !healthDataPaused, healthConnection.canArm, windows.contains(window), !isOn(window) {
             if WKApplication.shared().applicationState == .active { arm(window) }
             else { notice = "Open Smart Wake and switch on the window again." }
         }
@@ -175,8 +195,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         }
         do {
             let types: Set<HKObjectType> = [sleep, heartRate]
-            healthChoicesRecorded = try await health.statusForAuthorizationRequest(toShare: [], read: types) == .unnecessary
-            guard healthChoicesRecorded else {
+            let choicesRecorded = try await health.statusForAuthorizationRequest(toShare: [], read: types) == .unnecessary
+            try Task.checkCancellation()
+            guard choicesRecorded else {
                 recentSleep = []
                 sleepAndHeartGrantsKnown = false
                 healthConnection = .needsConnection
@@ -192,6 +213,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             async let sleepRecords = sleepCheck.result(for: health)
             async let heartRecords = heartCheck.result(for: health)
             let (readableSleep, readableHeart) = try await (sleepRecords, heartRecords)
+            try Task.checkCancellation()
             var knownTypes = Set<HKObjectType>()
             if !readableSleep.isEmpty { knownTypes.insert(sleep) }
             if !readableHeart.isEmpty { knownTypes.insert(heartRate) }
@@ -203,6 +225,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 }
             }
             #endif
+            try Task.checkCancellation()
             sleepAndHeartGrantsKnown = knownTypes == types
             // Once Sleep is directly observable, later checks must rely on fresh evidence.
             if sleepConfirmedByUser && (!readableSleep.isEmpty || !knownTypes.contains(heartRate)) {
@@ -220,9 +243,11 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 recentSleep = []
             } else {
                 let bands = try? await stageTimeline(from: now.addingTimeInterval(-30 * 86400), to: now)
+                try Task.checkCancellation()
                 recentSleep = SleepBand.latestEpisode(in: bands ?? [])
             }
         } catch {
+            guard !Task.isCancelled, !healthDataPaused else { return }
             recentSleep = []
             sleepAndHeartGrantsKnown = false
             healthConnection = .unavailable(error.localizedDescription)
@@ -398,6 +423,12 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         let now = Date()
         if now >= n.latest { tick(); return }
         timer = Timer.scheduledTimer(withTimeInterval: n.latest.timeIntervalSince(now), repeats: false) { [weak self] _ in self?.tick() }
+        startHealthSampling(object, for: n)
+    }
+
+    private func startHealthSampling(_ object: WKExtendedRuntimeSession, for n: Night) {
+        guard !healthDataPaused, pulseQuery == nil else { return }
+        let now = Date()
         let pulseStart = now.addingTimeInterval(-5400)
         observePulse(object, since: n.diagnostic == nil ? max(n.armedAt ?? pulseStart, pulseStart) : pulseStart)
         if n.arm == .adaptive {
@@ -408,7 +439,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             observeStages(object, since: n.armedAt ?? now)
         }
     }
-    private func stopSampling() {
+    private func stopHealthSampling() {
         if let query = pulseQuery { health.stop(query); pulseQuery = nil }
         pulseSamples.removeAll()
         pulseQueryReturned = false
@@ -417,6 +448,10 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         latestStage = nil
         eligibilityTimer?.invalidate()
         eligibilityTimer = nil
+    }
+
+    private func stopSampling() {
+        stopHealthSampling()
         timer?.invalidate()
         timer = nil
     }
@@ -425,7 +460,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         guard let object = session, object.state == .running, let n = current else { return }
         if now > n.latest.addingTimeInterval(60) { finish("Missed window"); return }
         let core = latestStage?.permitsEarlyWake(at: now) ?? false
-        guard let why = Trigger.decide(n, at: now, core: core) else { return }
+        guard let why = Trigger.decide(n, at: now, core: core, healthDataPaused: healthDataPaused) else { return }
         let requested = Date()
         if n.diagnostic == Night.firstNightName { UserDefaults.standard.removeObject(forKey: firstNightConfirmationKey) }
         object.notifyUser(hapticType: .notification, repeatHandler: nil)
@@ -500,17 +535,21 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         stageQuery = query
         health.execute(query)
     }
-    func timeline(for night: Night) async throws -> [SleepBand] {
+    @MainActor func timeline(for night: Night) async throws -> [SleepBand] {
         guard let fired = night.fired else { return [] }
         let start = night.armedAt ?? night.earliest.addingTimeInterval(-12 * 3600)
         let end = min(Date(), fired.addingTimeInterval(5 * 60))
         return try await stageTimeline(from: start, to: end)
     }
-    private func stageTimeline(from start: Date, to end: Date) async throws -> [SleepBand] {
-        guard start < end else { return [] }
+    @MainActor private func stageTimeline(from start: Date, to end: Date) async throws -> [SleepBand] {
+        guard !healthDataPaused, start < end else { return [] }
+        let revision = healthRevision
+        try Task.checkCancellation()
         let range = HKQuery.predicateForSamples(withStart: start, end: end)
         let descriptor = HKSampleQueryDescriptor(predicates: [.categorySample(type: sleep, predicate: range)], sortDescriptors: [])
         let samples = try await descriptor.result(for: health)
+        try Task.checkCancellation()
+        guard !healthDataPaused, revision == healthRevision else { return [] }
         return SleepBand.timeline(samples.compactMap(Self.sleepBand), from: start, to: end).filter { $0.stage != "Asleep" }
     }
     private static func sleepBand(_ sample: HKCategorySample) -> SleepBand? {

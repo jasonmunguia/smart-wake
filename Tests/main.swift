@@ -26,6 +26,8 @@ n.observedSleepMinutes = 2
 check(trigger(300) == .core && trigger(300,false) == nil, "legacy duration setting cannot override stage and window")
 check(trigger(300) == .core && trigger(899,false) == nil, "eligible window")
 check(trigger(900,false) == .deadline, "missing motion deadline")
+check(Trigger.decide(n, at: now.addingTimeInterval(300), core: true, healthDataPaused: true) == nil, "paused health suppresses a stale early signal")
+check(Trigger.decide(n, at: n.latest, core: true, healthDataPaused: true) == .deadline, "pausing preserves the assigned deadline")
 n.fired = now
 check(trigger(900) == nil, "no duplicate")
 n.fired = nil
@@ -48,6 +50,11 @@ for block in 0..<3 {
         row.grogginess = arm == .adaptive ? 3 : 5
         row.afternoon = 4
         row.closed = true
+        if arm == .adaptive && block == 0 {
+            var interrupted = row
+            interrupted.healthWasPaused = true
+            check(row.usable && !interrupted.usable, "a night with paused adaptive monitoring is excluded from learning")
+        }
         history.append(row)
     }
 }

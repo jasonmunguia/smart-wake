@@ -19,8 +19,6 @@ struct Home: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var editing: WakeWindow?
     @State private var playedTap = false
-    @State private var settingsRequest: UUID?
-    @State private var settingsUnavailable = false
     var body: some View {
         NavigationStack {
           ScrollViewReader { scroll in
@@ -83,7 +81,9 @@ struct Home: View {
                         } else {
                         Text(n.earliest.formatted(date: .abbreviated, time: .shortened))
                         Text("By " + n.latest.formatted(date: .omitted, time: .shortened))
-                        if n.arm == .adaptive {
+                        if n.arm == .adaptive && alarm.healthDataPaused {
+                            Text("Health data paused. Alarm at the latest time.")
+                        } else if n.arm == .adaptive {
                             Text(n.allowance > 0 ? "May wake up to " + String(n.allowance) + " min early if your watch detects Core sleep." : "Learning favors the latest time tonight.")
                         }
                         if n.arm == .benchmark {
@@ -129,23 +129,11 @@ struct Home: View {
                         }.navigationTitle("Battery baseline")
                     }
                 }
-                HealthAccessRow(manageAccess: manageHealthAccess, opening: settingsRequest != nil, unavailable: settingsUnavailable)
+                HealthAccessRow()
 
             }.navigationTitle("")
              .toolbarTitleDisplayMode(.inline)
              .sheet(item: $editing) { window in WindowEditor(draft: window, accessLost: { reject(.add) }) }
-             #if !SMART_WAKE_STORE
-             .task(id: settingsRequest) {
-                 guard settingsRequest != nil else { return }
-                 for attempt in 1...3 {
-                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                     guard scenePhase == .active else { return }
-                     if attempt < 3 { sendSettingsSignal() }
-                 }
-                 settingsRequest = nil
-                 settingsUnavailable = true
-             }
-             #endif
              .task(id: rejected) {
                  guard rejected != nil else { return }
                  do {
@@ -163,7 +151,7 @@ struct Home: View {
                      Task { @MainActor in
                          try? await Task.sleep(for: .milliseconds(250))
                          withAnimation(reduceMotion ? nil : .easeInOut) { scroll.scrollTo("health-access", anchor: .center) }
-                         manageHealthAccess()
+                         if !alarm.healthDataPaused { await alarm.setHealthDataEnabled(true) }
                      }
                  }
              } message: {
@@ -180,8 +168,6 @@ struct Home: View {
                      #endif
                      Task { await alarm.checkHealth(afterPermissionChange: true) }
                      Task { await alarm.checkSoundPermission(prompt: false) }
-                 } else {
-                     settingsRequest = nil
                  }
              }
           }
@@ -204,24 +190,6 @@ struct Home: View {
             }.buttonStyle(.plain).foregroundStyle(.green).accessibilityLabel("Add window")
         }
     }
-
-    private func manageHealthAccess() {
-        settingsUnavailable = false
-        Task { @MainActor in
-            guard await alarm.needsSettingsForHealthAccess(), scenePhase == .active else { return }
-            #if !SMART_WAKE_STORE
-            settingsRequest = UUID()
-            sendSettingsSignal()
-            #endif
-        }
-    }
-
-    #if !SMART_WAKE_STORE
-    private func sendSettingsSignal() {
-        let name = CFNotificationName("com.jasonmunguia.smartwake.openHealthSettings" as CFString)
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
-    }
-    #endif
 
     private func reject(_ attempt: Attempt) {
         guard rejected == nil, !accessAlert else { return }
@@ -284,31 +252,33 @@ private struct SunriseTitle: View {
 
 private struct HealthAccessRow: View {
     @ObservedObject var alarm = Alarm.shared
-    let manageAccess: () -> Void
-    let opening: Bool
-    let unavailable: Bool
 
     var body: some View {
         Section("Health") {
             HStack {
-                Button { manageAccess() } label: {
-                    Text("Sleep & heart access").frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    Task { await alarm.setHealthDataEnabled(!alarm.healthSwitchOn) }
+                } label: {
+                    Text("Use sleep & heart data").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain).accessibilityHidden(true)
-                Toggle("Sleep & heart access", isOn: Binding(get: { alarm.healthSwitchOn }, set: { _ in manageAccess() }))
-                    .labelsHidden().toggleStyle(.switch).tint(.green)
-                    .accessibilityIdentifier("health-access-switch")
+                Toggle("Use sleep & heart data", isOn: Binding(
+                    get: { alarm.healthSwitchOn },
+                    set: { enabled in Task { await alarm.setHealthDataEnabled(enabled) } }
+                ))
+                .labelsHidden().toggleStyle(.switch).tint(.green)
+                .accessibilityIdentifier("health-access-switch")
             }
-            #if SMART_WAKE_STORE
-            .disabled(alarm.requestingHealthAccess || alarm.healthChoicesRecorded)
-            #else
             .disabled(alarm.requestingHealthAccess)
-            #endif
             .id("health-access")
 
-            if opening { Text("Opening Settings…").font(.footnote) }
-            if unavailable { Text("Settings connection unavailable.").font(.footnote) }
-            if alarm.checkingHealth && !alarm.healthConnection.canArm {
+            if alarm.showHealthRecovery && !alarm.healthSwitchOn {
+                Text("To review Apple permissions on this watch, open Settings → Health → Apps → Smart Wake.")
+                    .font(.footnote).accessibilityIdentifier("health-permission-recovery")
+            }
+            if alarm.healthDataPaused {
+                Text("Paused in Smart Wake.").font(.footnote)
+            } else if alarm.checkingHealth && !alarm.healthConnection.canArm {
                 Text("Checking Health…").font(.footnote)
             } else if alarm.healthConnection == .firstNight {
                 Text("First night · uses latest time").font(.footnote)
@@ -598,6 +568,7 @@ private struct ExampleSleepChart: View {
 }
 
 struct SleepTimeline: View {
+    @ObservedObject private var alarm = Alarm.shared
     let night: Night
     var compact = false
     @State private var bands: [SleepBand] = []
@@ -609,16 +580,20 @@ struct SleepTimeline: View {
                 Label("Alarm " + wake.formatted(date: .omitted, time: .shortened), systemImage: "bell.fill")
                     .font(.headline)
             }
-            if bands.isEmpty {
+            if alarm.healthDataPaused {
+                Text("Sleep data paused").font(.footnote)
+            } else if bands.isEmpty {
                 ExampleSleepChart(compact: compact)
                 if !compact { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } else {
                 StageChart(bands: bands, wake: night.fired, compact: compact)
             }
         }
-        .task(id: night.id) {
+        .task(id: alarm.healthDataPaused ? nil : night.id) {
+            bands = []
+            guard !alarm.healthDataPaused else { return }
             do {
-                let loaded = try await Alarm.shared.timeline(for: night)
+                let loaded = try await alarm.timeline(for: night)
                 guard !Task.isCancelled else { return }
                 bands = loaded
                 message = compact ? "No sleep stages yet" : "No stage records available. Check Sleep access and reopen Results after your watch syncs."
