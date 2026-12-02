@@ -52,4 +52,12 @@ From this directory:
 
 Set `WATCH_SIMULATOR_ID` to a watch simulator from `xcrun simctl list devices`. Use a fresh watch simulator for the first-consent tests. The approval test exercises watchOS 27’s limited-history selection.
 
+## App Store packaging
+
+Use the **SmartWakeStore** scheme to archive the watch-only app. It embeds the watch executable and its privacy manifest in Apple's distribution container. The **WakeWindow** scheme remains the entry point for development on a paired watch.
+
+    xcodebuild -scheme SmartWakeStore -destination 'generic/platform=iOS' -archivePath build/SmartWake.xcarchive CODE_SIGNING_ALLOWED=NO archive
+
+This command checks local packaging. Distribution requires signing through Xcode and validation in App Store Connect. The store configuration uses separate bundle identifiers, so a TestFlight installation starts with its own trial history and Health permissions.
+
 All trial records stay in the app's local preferences. Uninstalling the watch app can remove its history.
