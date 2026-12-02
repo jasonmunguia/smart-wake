@@ -118,30 +118,69 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         if healthConnection == .firstNight { healthConnection = .readings(sleep: false, heart: true) }
     }
 
-    // Return true when Apple has already handled consent and the user needs
-    // the system Settings app to change a previous decision.
-    @MainActor @discardableResult
-    func checkHealth(requestAccess: Bool = false, enabling window: WakeWindow? = nil) async -> Bool {
-        guard !checkingHealth else { return false }
-        checkingHealth = true
-        defer { checkingHealth = false }
+    @Published private(set) var requestingHealthAccess = false
+    @Published private(set) var healthChoicesRecorded = false
+    @MainActor private var healthReadTask: Task<Void, Never>?
+
+    // A completed request describes whether Apple needs to ask again, never the user's choices.
+    @MainActor func needsSettingsForHealthAccess() async -> Bool {
+        guard !requestingHealthAccess else { return false }
+        requestingHealthAccess = true
+        defer { requestingHealthAccess = false }
         guard HKHealthStore.isHealthDataAvailable() else {
-            recentSleep = []
-            sleepAndHeartGrantsKnown = false
-            healthConnection = .unavailable("Health data is unavailable on this watch.")
+            await checkHealth()
             return false
         }
         do {
             let types: Set<HKObjectType> = [sleep, heartRate]
-            let status = try await health.statusForAuthorizationRequest(toShare: [], read: types)
-            if status != .unnecessary {
-                guard requestAccess else {
-                    recentSleep = []
-                    sleepAndHeartGrantsKnown = false
-                    healthConnection = .needsConnection
-                    return false
-                }
-                try await health.requestAuthorization(toShare: [], read: types)
+            if try await health.statusForAuthorizationRequest(toShare: [], read: types) == .unnecessary {
+                healthChoicesRecorded = true
+                return true
+            }
+            try await health.requestAuthorization(toShare: [], read: types)
+            await checkHealth(afterPermissionChange: true)
+        } catch {
+            if (error as? HKError)?.code == .errorUserCanceled {
+                await checkHealth(afterPermissionChange: true)
+            } else {
+                notice = error.localizedDescription
+            }
+        }
+        return false
+    }
+
+    @MainActor func checkHealth(enabling window: WakeWindow? = nil, afterPermissionChange: Bool = false) async {
+        if afterPermissionChange { await healthReadTask?.value }
+        if healthReadTask == nil {
+            checkingHealth = true
+            healthReadTask = Task { @MainActor in
+                await refreshHealthReadings()
+                checkingHealth = false
+                healthReadTask = nil
+            }
+        }
+        await healthReadTask?.value
+        if let window, healthConnection.canArm, windows.contains(window), !isOn(window) {
+            if WKApplication.shared().applicationState == .active { arm(window) }
+            else { notice = "Open Smart Wake and switch on the window again." }
+        }
+    }
+
+    @MainActor private func refreshHealthReadings() async {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            recentSleep = []
+            sleepAndHeartGrantsKnown = false
+            healthConnection = .unavailable("Health data is unavailable on this watch.")
+            return
+        }
+        do {
+            let types: Set<HKObjectType> = [sleep, heartRate]
+            healthChoicesRecorded = try await health.statusForAuthorizationRequest(toShare: [], read: types) == .unnecessary
+            guard healthChoicesRecorded else {
+                recentSleep = []
+                sleepAndHeartGrantsKnown = false
+                healthConnection = .needsConnection
+                return
             }
             let now = Date()
             // Smart Wake only reads Health. A returned record proves that the type is
@@ -177,22 +216,16 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 print("Health read check: sleep=\(!readableSleep.isEmpty), heart=\(!readableHeart.isEmpty)"); fflush(stdout)
             }
             #endif
-            if healthConnection.canArm, let window, windows.contains(window) {
-                if WKApplication.shared().applicationState == .active { arm(window) }
-                else { notice = "Open Smart Wake and switch on the window again." }
-            }
             if readableSleep.isEmpty {
                 recentSleep = []
             } else {
                 let bands = try? await stageTimeline(from: now.addingTimeInterval(-30 * 86400), to: now)
                 recentSleep = SleepBand.latestEpisode(in: bands ?? [])
             }
-            return requestAccess && status == .unnecessary && !healthSwitchOn
         } catch {
             recentSleep = []
             sleepAndHeartGrantsKnown = false
             healthConnection = .unavailable(error.localizedDescription)
-            return false
         }
     }
     private var timer: Timer?

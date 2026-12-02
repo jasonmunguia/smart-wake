@@ -10,6 +10,7 @@
 		0EEF1F1C1B657F556B6377FC /* PermissionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92F403625DFC776277E300E /* PermissionUITests.swift */; };
 		17E2E42A09F94D3F937C551F /* WatchSettingsNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E8823CC5BF441B69AA8F35D /* WatchSettingsNavigation.swift */; };
 		1EA8A9F1A4AEDDA049F425D6 /* WakeWindow.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0F7ADEBCEB2721EB473CD901 /* WakeWindow.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		40FF223EBF177E91E1BB9EEE /* sunrise-banner.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 542540B777AC19465CAAC168 /* sunrise-banner.jpg */; };
 		448D9BB91E041A3BC080A74F /* Trial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454159A3CEEFE8CA669D4E52 /* Trial.swift */; };
 		6BAED88DABCFEF00BC71C9CE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		71062F1A68A1D8D751E40B87 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */; };
@@ -54,6 +55,7 @@
 		336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		454159A3CEEFE8CA669D4E52 /* Trial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Trial.swift; sourceTree = "<group>"; };
 		520259447DB40EC710009E67 /* SmartWakeStore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SmartWakeStore.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		542540B777AC19465CAAC168 /* sunrise-banner.jpg */ = {isa = PBXFileReference; includeInIndex = 1; path = "sunrise-banner.jpg"; sourceTree = "<group>"; };
 		6E8823CC5BF441B69AA8F35D /* WatchSettingsNavigation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchSettingsNavigation.swift; path = Tests/WatchSettingsNavigation.swift; sourceTree = "<group>"; };
 		7243DDE1FEF728BACF248126 /* WakeWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeWindow.swift; sourceTree = "<group>"; };
 		8FB624C78B3E57AAF389A80D /* Alarm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Alarm.swift; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 				454159A3CEEFE8CA669D4E52 /* Trial.swift */,
 				7243DDE1FEF728BACF248126 /* WakeWindow.swift */,
 				336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */,
+				542540B777AC19465CAAC168 /* sunrise-banner.jpg */,
 			);
 			name = Watch;
 			path = Watch;
@@ -237,6 +240,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				71062F1A68A1D8D751E40B87 /* PrivacyInfo.xcprivacy in Resources */,
+				40FF223EBF177E91E1BB9EEE /* sunrise-banner.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -349,6 +353,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SMART_WAKE_STORE";
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;

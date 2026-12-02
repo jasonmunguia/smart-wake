@@ -1,6 +1,7 @@
 import SwiftUI
 import WatchKit
 import Charts
+import ImageIO
 
 @main
 struct WakeWindowApp: App {
@@ -18,6 +19,8 @@ struct Home: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var editing: WakeWindow?
     @State private var playedTap = false
+    @State private var settingsRequest: UUID?
+    @State private var settingsUnavailable = false
     var body: some View {
         NavigationStack {
           ScrollViewReader { scroll in
@@ -61,20 +64,9 @@ struct Home: View {
                         }
                     }
                 } header: {
-                    HStack {
-                        Text("Wake windows")
-                        Spacer()
-                        Button {
-                            guard alarm.healthConnection.canArm else { reject(.add); return }
-                            Task {
-                                await alarm.checkHealth()
-                                if alarm.healthConnection.canArm { editing = WakeWindow(start: 425, end: 450) }
-                                else { reject(.add) }
-                            }
-                        } label: {
-                            if rejected == .add { AccessSwitch(travel: travel) }
-                            else { Image(systemName: "plus.circle.fill").font(.title3).frame(minWidth: 42, minHeight: 40) }
-                        }.buttonStyle(.plain).foregroundStyle(.green).accessibilityLabel("Add window")
+                    VStack(alignment: .leading, spacing: 2) {
+                        SunriseTitle()
+                        wakeWindowsHeader
                     }
                 }
                 NavigationLink { Results() } label: {
@@ -137,11 +129,23 @@ struct Home: View {
                         }.navigationTitle("Battery baseline")
                     }
                 }
-                HealthAccessRow()
+                HealthAccessRow(manageAccess: manageHealthAccess, opening: settingsRequest != nil, unavailable: settingsUnavailable)
 
-            }.navigationTitle("Smart Wake")
+            }.navigationTitle("")
              .toolbarTitleDisplayMode(.inline)
              .sheet(item: $editing) { window in WindowEditor(draft: window, accessLost: { reject(.add) }) }
+             #if !SMART_WAKE_STORE
+             .task(id: settingsRequest) {
+                 guard settingsRequest != nil else { return }
+                 for attempt in 1...3 {
+                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                     guard scenePhase == .active else { return }
+                     if attempt < 3 { sendSettingsSignal() }
+                 }
+                 settingsRequest = nil
+                 settingsUnavailable = true
+             }
+             #endif
              .task(id: rejected) {
                  guard rejected != nil else { return }
                  do {
@@ -159,14 +163,12 @@ struct Home: View {
                      Task { @MainActor in
                          try? await Task.sleep(for: .milliseconds(250))
                          withAnimation(reduceMotion ? nil : .easeInOut) { scroll.scrollTo("health-access", anchor: .center) }
-                         if alarm.healthConnection == .needsConnection {
-                             await alarm.checkHealth(requestAccess: true)
-                         }
+                         manageHealthAccess()
                      }
                  }
              } message: {
                  if case .readings = alarm.healthConnection {
-                     Text("Smart Wake is waiting for readable Sleep and Heart Rate data. Tap OK for the settings and current status.")
+                     Text("Smart Wake is waiting for readable Sleep and Heart Rate data.")
                  } else {
                      Text("Connect Sleep and Heart Rate before adding or turning on a wake window.")
                  }
@@ -176,13 +178,51 @@ struct Home: View {
                      #if DEBUG
                      alarm.startRequestedDaytimeTest()
                      #endif
-                     Task { await alarm.checkHealth() }
+                     Task { await alarm.checkHealth(afterPermissionChange: true) }
                      Task { await alarm.checkSoundPermission(prompt: false) }
+                 } else {
+                     settingsRequest = nil
                  }
              }
           }
         }
     }
+    private var wakeWindowsHeader: some View {
+        HStack {
+            Text("Wake windows")
+            Spacer()
+            Button {
+                guard alarm.healthConnection.canArm else { reject(.add); return }
+                Task {
+                    await alarm.checkHealth()
+                    if alarm.healthConnection.canArm { editing = WakeWindow(start: 425, end: 450) }
+                    else { reject(.add) }
+                }
+            } label: {
+                if rejected == .add { AccessSwitch(travel: travel) }
+                else { Image(systemName: "plus.circle.fill").font(.title3).frame(minWidth: 42, minHeight: 40) }
+            }.buttonStyle(.plain).foregroundStyle(.green).accessibilityLabel("Add window")
+        }
+    }
+
+    private func manageHealthAccess() {
+        settingsUnavailable = false
+        Task { @MainActor in
+            guard await alarm.needsSettingsForHealthAccess(), scenePhase == .active else { return }
+            #if !SMART_WAKE_STORE
+            settingsRequest = UUID()
+            sendSettingsSignal()
+            #endif
+        }
+    }
+
+    #if !SMART_WAKE_STORE
+    private func sendSettingsSignal() {
+        let name = CFNotificationName("com.jasonmunguia.smartwake.openHealthSettings" as CFString)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+    }
+    #endif
+
     private func reject(_ attempt: Attempt) {
         guard rejected == nil, !accessAlert else { return }
         travel = 0
@@ -203,47 +243,71 @@ private struct AccessSwitch: View {
     }
 }
 
+private struct SunriseTitle: View {
+    private static let artwork: CGImage? = {
+        guard let url = Bundle.main.url(forResource: "sunrise-banner", withExtension: "jpg"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }()
+
+    var body: some View {
+        Text("Smart Wake")
+            .font(.system(.title3, design: .rounded).weight(.bold))
+            .foregroundStyle(.white)
+            .textCase(nil)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, minHeight: 47, alignment: .leading)
+            .background {
+                GeometryReader { size in
+                    if let artwork = Self.artwork {
+                        Image(decorative: artwork, scale: 2, orientation: .up)
+                            .resizable().scaledToFill()
+                            .frame(width: size.size.width, height: size.size.height)
+                            .clipped()
+                            .overlay {
+                                LinearGradient(stops: [
+                                    .init(color: .black.opacity(0.60), location: 0),
+                                    .init(color: .black.opacity(0.42), location: 0.48),
+                                    .init(color: .clear, location: 0.72),
+                                    .init(color: .black.opacity(0.48), location: 1)
+                                ], startPoint: .leading, endPoint: .trailing)
+                            }
+                    }
+                }.accessibilityHidden(true)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 9))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("smart-wake-banner")
+    }
+}
+
 private struct HealthAccessRow: View {
     @ObservedObject var alarm = Alarm.shared
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var settingsRequest: UUID?
-    @State private var leftForSettings = false
-    @State private var settingsUnavailable = false
+    let manageAccess: () -> Void
+    let opening: Bool
+    let unavailable: Bool
 
     var body: some View {
         Section("Health") {
             HStack {
-                Button { changeAccess(!alarm.healthSwitchOn) } label: {
+                Button { manageAccess() } label: {
                     Text("Sleep & heart access").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain).accessibilityHidden(true)
-                Toggle("Sleep & heart access", isOn: Binding(get: { alarm.healthSwitchOn }, set: changeAccess))
+                Toggle("Sleep & heart access", isOn: Binding(get: { alarm.healthSwitchOn }, set: { _ in manageAccess() }))
                     .labelsHidden().toggleStyle(.switch).tint(.green)
                     .accessibilityIdentifier("health-access-switch")
             }
-            .disabled(alarm.checkingHealth)
+            #if SMART_WAKE_STORE
+            .disabled(alarm.requestingHealthAccess || alarm.healthChoicesRecorded)
+            #else
+            .disabled(alarm.requestingHealthAccess)
+            #endif
             .id("health-access")
-            .task(id: settingsRequest) {
-                guard settingsRequest != nil else { return }
-                for attempt in 1...3 {
-                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                    guard !leftForSettings, scenePhase == .active else { return }
-                    if attempt < 3 { sendSettingsSignal() }
-                }
-                settingsRequest = nil
-                settingsUnavailable = true
-            }
-            .onChange(of: scenePhase) { _, phase in
-                guard settingsRequest != nil else { return }
-                if phase != .active { leftForSettings = true }
-                if phase == .active && leftForSettings {
-                    settingsRequest = nil
-                    leftForSettings = false
-                }
-            }
 
-            if settingsRequest != nil { Text("Opening Settings…").font(.footnote) }
-            if settingsUnavailable { Text("Settings connection unavailable.").font(.footnote) }
+            if opening { Text("Opening Settings…").font(.footnote) }
+            if unavailable { Text("Settings connection unavailable.").font(.footnote) }
             if alarm.checkingHealth && !alarm.healthConnection.canArm {
                 Text("Checking Health…").font(.footnote)
             } else if alarm.healthConnection == .firstNight {
@@ -266,28 +330,6 @@ private struct HealthAccessRow: View {
             }
         }
 
-    }
-
-    private func changeAccess(_ enable: Bool) {
-        settingsUnavailable = false
-        if enable {
-            Task {
-                if await alarm.checkHealth(requestAccess: true) { openSettings() }
-            }
-        } else {
-            openSettings()
-        }
-    }
-
-    private func openSettings() {
-        leftForSettings = false
-        settingsRequest = UUID()
-        sendSettingsSignal()
-    }
-
-    private func sendSettingsSignal() {
-        let name = CFNotificationName("com.jasonmunguia.smartwake.openHealthSettings" as CFString)
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
     }
 
 }
