@@ -1,13 +1,17 @@
 import XCTest
 
-// Invoked on demand by the development Mac. The only tappable destinations
-// here are navigation rows and Back. Apple's permission switches belong to the user.
+// Navigate on demand from the development Mac. Only the wearer changes permissions.
 final class WatchSettingsNavigation: XCTestCase {
+    private let system = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
     private let settings = XCUIApplication(bundleIdentifier: "com.apple.NanoSettings")
 
     func testShowHealthPermissions() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SMART_WAKE_SETTINGS_NAVIGATION"] == "1")
         continueAfterFailure = false
+        if #available(watchOS 27, *), smartWakeReview.exists || smartWakeChoices.exists {
+            showChoices()
+            return
+        }
         if settings.state != .runningForeground {
             XCUIDevice.shared.press(.home)
             settings.activate()
@@ -18,6 +22,14 @@ final class WatchSettingsNavigation: XCTestCase {
             let page = bar.identifier
             switch page {
             case "Smart Wake":
+                if #available(watchOS 27, *) {
+                    let change = settings.cells["Change Access"].firstMatch
+                    if change.exists {
+                        openRow("Change Access")
+                        showChoices()
+                        return
+                    }
+                }
                 let heart = settings.cells["Heart Rate"].firstMatch
                 let sleep = settings.cells["Sleep"].firstMatch
                 XCTAssertTrue(scrollUntil { self.onScreen(heart) && self.onScreen(sleep) },
@@ -37,6 +49,39 @@ final class WatchSettingsNavigation: XCTestCase {
             _ = settings.navigationBars[page].firstMatch.waitForNonExistence(timeout: 1)
         }
         XCTFail("Smart Wake’s permission page did not open.")
+    }
+
+    private var smartWakeReview: XCUIElement {
+        system.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+            "UIA.Health.WatchAuthSheet.DescriptionLabel", "Smart Wake")).firstMatch
+    }
+
+    private var smartWakeChoices: XCUIElement {
+        system.cells.matching(NSPredicate(format: "identifier == %@ AND value CONTAINS %@",
+            "UIA.Health.WatchAuthSheet.StaticText.Label", "Smart Wake")).firstMatch
+    }
+
+    private func showChoices() {
+        if !smartWakeChoices.exists {
+            XCTAssertTrue(smartWakeReview.waitForExistence(timeout: 5))
+            let review = system.buttons["UIA.Health.WatchAuthSheet.ReviewButton"]
+            XCTAssertTrue(review.isHittable)
+            review.tap()
+        }
+        let lower = system.coordinate(withNormalizedOffset: CGVector(dx: 0.34, dy: 0.76))
+        let upper = system.coordinate(withNormalizedOffset: CGVector(dx: 0.34, dy: 0.54))
+        let heart = system.cells["Heart Rate"].switches.firstMatch
+        let sleep = system.cells["Sleep"].switches.firstMatch
+        let top = system.navigationBars["Read Access"].frame.maxY
+        let bottom = system.frame.maxY - 4
+        for _ in 0..<12 {
+            if heart.exists && sleep.exists && heart.isHittable && heart.frame.minY >= top {
+                let bothFit = sleep.frame.maxY - heart.frame.minY <= bottom - top
+                if !bothFit || (sleep.isHittable && sleep.frame.maxY <= bottom) { return }
+            }
+            lower.press(forDuration: 0.08, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.12)
+        }
+        XCTFail("The editable Heart Rate and Sleep switches did not appear together.")
     }
 
     private func openRow(_ identifier: String) {
