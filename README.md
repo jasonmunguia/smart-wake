@@ -52,9 +52,11 @@ From this directory:
 
 Set `WATCH_SIMULATOR_ID` to a watch simulator from `xcrun simctl list devices`. Use a fresh watch simulator for the first-consent tests. The approval test exercises watchOS 27’s limited-history selection.
 
-## App Store packaging
+## Install through iPhone
 
-Use the **SmartWakeStore** scheme to archive the watch-only app. It embeds the watch executable and its privacy manifest in Apple's distribution container. The **WakeWindow** scheme remains the entry point for development on a paired watch.
+Use the **SmartWakeStore** scheme with the paired iPhone selected. The iPhone app embeds Smart Wake for Apple Watch and shows whether Apple reports it installed. If automatic app installation is off, open **Watch → My Watch → Available Apps → Smart Wake → Install** on the iPhone. Open Smart Wake on the watch to grant Health access and set a wake window. The watch can then run independently. This installation uses separate permissions and trial history from the personal WakeWindow scheme.
+
+To check the distribution archive locally:
 
     xcodebuild -scheme SmartWakeStore -destination 'generic/platform=iOS' -archivePath build/SmartWake.xcarchive CODE_SIGNING_ALLOWED=NO archive
 

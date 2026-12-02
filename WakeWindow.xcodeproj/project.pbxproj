@@ -17,6 +17,7 @@
 		7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7243DDE1FEF728BACF248126 /* WakeWindow.swift */; };
 		BDA1F962394DF18703E11A45 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		C0408D6C2C62B1492C15080F /* Alarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FB624C78B3E57AAF389A80D /* Alarm.swift */; };
+		F9D8D7AE20D5AD5CEB92EE7F /* SmartWakePhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98B8CD2BDE14F477F770FEC5 /* SmartWakePhone.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +60,7 @@
 		6E8823CC5BF441B69AA8F35D /* WatchSettingsNavigation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchSettingsNavigation.swift; path = Tests/WatchSettingsNavigation.swift; sourceTree = "<group>"; };
 		7243DDE1FEF728BACF248126 /* WakeWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeWindow.swift; sourceTree = "<group>"; };
 		8FB624C78B3E57AAF389A80D /* Alarm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Alarm.swift; sourceTree = "<group>"; };
+		98B8CD2BDE14F477F770FEC5 /* SmartWakePhone.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmartWakePhone.swift; sourceTree = "<group>"; };
 		B217E08877D6183376AF66E3 /* PermissionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PermissionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E7243B36A16DEFB7BA647CB7 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		F92F403625DFC776277E300E /* PermissionUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PermissionUITests.swift; path = Tests/PermissionUITests.swift; sourceTree = "<group>"; };
@@ -84,6 +86,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		18B4E26AEC0B2841D9CCE754 /* Phone */ = {
+			isa = PBXGroup;
+			children = (
+				98B8CD2BDE14F477F770FEC5 /* SmartWakePhone.swift */,
+			);
+			name = Phone;
+			path = Phone;
+			sourceTree = "<group>";
+		};
 		1C4AAFC7AFCE494E36BBDF9F /* Watch */ = {
 			isa = PBXGroup;
 			children = (
@@ -131,6 +142,7 @@
 				1C4AAFC7AFCE494E36BBDF9F /* Watch */,
 				F92F403625DFC776277E300E /* PermissionUITests.swift */,
 				6E8823CC5BF441B69AA8F35D /* WatchSettingsNavigation.swift */,
+				18B4E26AEC0B2841D9CCE754 /* Phone */,
 			);
 			sourceTree = "<group>";
 		};
@@ -178,6 +190,7 @@
 			buildPhases = (
 				626DE1FAE97999CED5A13D7E /* Resources */,
 				BE96FB3BACE6D44721C308F3 /* Embed Watch Content */,
+				9654BFD86729A5849B0298C0 /* Sources */,
 			);
 			buildRules = (
 			);
@@ -187,7 +200,7 @@
 			name = SmartWakeStore;
 			productName = SmartWakeStore;
 			productReference = 520259447DB40EC710009E67 /* SmartWakeStore.app */;
-			productType = "com.apple.product-type.application.watchapp2-container";
+			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
@@ -263,6 +276,14 @@
 				C0408D6C2C62B1492C15080F /* Alarm.swift in Sources */,
 				448D9BB91E041A3BC080A74F /* Trial.swift in Sources */,
 				7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9654BFD86729A5849B0298C0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F9D8D7AE20D5AD5CEB92EE7F /* SmartWakePhone.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -429,6 +450,7 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = NO;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				VALIDATE_PRODUCT = YES;
 			};
@@ -541,7 +563,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_FILE = Phone/CompanionWatchInfo.plist;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jasonmunguia.smartwake.watchkitapp;
 				SDKROOT = watchos;
