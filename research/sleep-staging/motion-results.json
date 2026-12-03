@@ -1,0 +1,1244 @@
+{
+  "classes": [
+    "wake",
+    "light",
+    "deep",
+    "REM"
+  ],
+  "train_people": [
+    "Bidslab00",
+    "Bidslab01",
+    "Bidslab08",
+    "Bidslab09",
+    "Bidslab10",
+    "Bidslab11",
+    "Bidslab13",
+    "Bidslab15",
+    "Bidslab16",
+    "Bidslab17",
+    "Bidslab19",
+    "Bidslab20",
+    "Bidslab22",
+    "Bidslab30",
+    "Bidslab31",
+    "Bidslab32",
+    "Bidslab34",
+    "Bidslab36",
+    "Bidslab38",
+    "Bidslab39",
+    "Bidslab40",
+    "Bidslab43",
+    "Bidslab44",
+    "Bidslab45",
+    "Bidslab47",
+    "Bidslab49",
+    "Bidslab51",
+    "Bidslab52",
+    "Bidslab53",
+    "Bidslab55",
+    "Bidslab56",
+    "Bidslab60",
+    "Bidslab62",
+    "Bidslab63",
+    "Bidslab65",
+    "Bidslab66",
+    "Bidslab68"
+  ],
+  "train_nights": 194,
+  "holdout_people": [
+    "Bidslab02",
+    "Bidslab06",
+    "Bidslab07",
+    "Bidslab14",
+    "Bidslab18",
+    "Bidslab35",
+    "Bidslab41",
+    "Bidslab42",
+    "Bidslab50",
+    "Bidslab64"
+  ],
+  "development_validation_people": [
+    "Bidslab08",
+    "Bidslab09",
+    "Bidslab10",
+    "Bidslab19",
+    "Bidslab39",
+    "Bidslab44",
+    "Bidslab51",
+    "Bidslab63"
+  ],
+  "selection": {
+    "criterion": "mean native and sparse four-stage accuracy",
+    "tree": {
+      "native": 0.6084252450980392,
+      "sparse": 0.5744804756942316
+    },
+    "network_epoch_native_sparse": [
+      [
+        0.5056985294117647,
+        0.5083369092135107
+      ],
+      [
+        0.5704963235294118,
+        0.545515846257586
+      ],
+      [
+        0.5940563725490197,
+        0.5636302335560596
+      ],
+      [
+        0.5856004901960784,
+        0.5681051921780176
+      ],
+      [
+        0.6035232843137255,
+        0.5753386869367989
+      ],
+      [
+        0.6247242647058824,
+        0.5907251884999694
+      ],
+      [
+        0.6198835784313725,
+        0.5895298228406792
+      ],
+      [
+        0.6264705882352941,
+        0.5925029117881444
+      ],
+      [
+        0.6224571078431372,
+        0.5904799852878073
+      ],
+      [
+        0.6364276960784314,
+        0.5936982774474345
+      ],
+      [
+        0.636734068627451,
+        0.576534052596089
+      ],
+      [
+        0.6380821078431372,
+        0.5980199840617912
+      ],
+      [
+        0.6339154411764706,
+        0.5969165696070619
+      ],
+      [
+        0.6510723039215687,
+        0.6051308772144915
+      ],
+      [
+        0.6365502450980393,
+        0.6009930730092564
+      ],
+      [
+        0.6497855392156863,
+        0.6057745356464169
+      ],
+      [
+        0.6486213235294118,
+        0.6016980322442224
+      ],
+      [
+        0.6467218137254902,
+        0.6031692515171949
+      ],
+      [
+        0.6477328431372549,
+        0.6003187641758106
+      ]
+    ],
+    "best_epoch": 14,
+    "chosen": "temporal_network"
+  },
+  "evaluation": {
+    "bidsleep_native": {
+      "pulse": {
+        "scored": 44504,
+        "correct": 27368,
+        "accuracy": 0.6149559590149201,
+        "macro_f1": 0.6096966273428647,
+        "confusion_true_rows": [
+          [
+            2591,
+            1269,
+            348,
+            622
+          ],
+          [
+            693,
+            13418,
+            1202,
+            3285
+          ],
+          [
+            240,
+            3519,
+            5068,
+            361
+          ],
+          [
+            156,
+            5150,
+            291,
+            6291
+          ]
+        ],
+        "predicted_light": 23356,
+        "precision_light": 0.5744990580578866,
+        "deep_among_light": 0.1506679225894845
+      },
+      "motion": {
+        "scored": 44504,
+        "correct": 21640,
+        "accuracy": 0.48624842710767574,
+        "macro_f1": 0.46384327136231707,
+        "confusion_true_rows": [
+          [
+            2225,
+            2265,
+            25,
+            315
+          ],
+          [
+            635,
+            13376,
+            1793,
+            2794
+          ],
+          [
+            97,
+            4882,
+            3212,
+            997
+          ],
+          [
+            101,
+            7990,
+            970,
+            2827
+          ]
+        ],
+        "predicted_light": 28513,
+        "precision_light": 0.4691193490688458,
+        "deep_among_light": 0.17122014519692771
+      },
+      "combined_trees": {
+        "scored": 44504,
+        "correct": 27537,
+        "accuracy": 0.6187533704835521,
+        "macro_f1": 0.6205490612651997,
+        "confusion_true_rows": [
+          [
+            2763,
+            1403,
+            306,
+            358
+          ],
+          [
+            734,
+            13027,
+            1409,
+            3428
+          ],
+          [
+            161,
+            3463,
+            5150,
+            414
+          ],
+          [
+            80,
+            4757,
+            454,
+            6597
+          ]
+        ],
+        "predicted_light": 22650,
+        "precision_light": 0.5751434878587196,
+        "deep_among_light": 0.15289183222958058
+      },
+      "temporal_network": {
+        "scored": 44504,
+        "correct": 29210,
+        "accuracy": 0.6563454970339745,
+        "macro_f1": 0.6534849909947584,
+        "confusion_true_rows": [
+          [
+            2669,
+            1634,
+            227,
+            300
+          ],
+          [
+            538,
+            13544,
+            1046,
+            3470
+          ],
+          [
+            95,
+            3663,
+            5145,
+            285
+          ],
+          [
+            86,
+            3578,
+            372,
+            7852
+          ]
+        ],
+        "predicted_light": 22419,
+        "precision_light": 0.6041304250858647,
+        "deep_among_light": 0.16338819751103975
+      },
+      "always_light_accuracy": 0.4178950206722991,
+      "participant_count": 10,
+      "night_count": 57,
+      "labeled_epochs": 47628,
+      "paired_improvement": {
+        "gain": 0.04138953801905447,
+        "bootstrap_95": [
+          0.025702133003889686,
+          0.056275336485370954
+        ],
+        "median_person_gain": 0.04475460917647088,
+        "people_improved": 9,
+        "people_tied": 0,
+        "people_worse": 1
+      },
+      "tree_motion_increment": {
+        "gain": 0.003797411468632033,
+        "bootstrap_95": [
+          -0.00890898737568279,
+          0.017613932446904748
+        ],
+        "median_person_gain": 0.005153337821557651,
+        "people_improved": 5,
+        "people_tied": 0,
+        "people_worse": 5
+      },
+      "five_stage_secondary": {
+        "classes": [
+          "wake",
+          "N1",
+          "N2",
+          "N3",
+          "REM"
+        ],
+        "accuracy": 0.5875426927916592,
+        "macro_f1": 0.5008369420101452,
+        "n1_recall": 0.015395381385584325,
+        "confusion_true_rows": [
+          [
+            2970,
+            60,
+            869,
+            344,
+            587
+          ],
+          [
+            331,
+            44,
+            1202,
+            130,
+            1151
+          ],
+          [
+            622,
+            59,
+            10097,
+            1409,
+            3553
+          ],
+          [
+            212,
+            3,
+            3059,
+            5377,
+            537
+          ],
+          [
+            146,
+            71,
+            3503,
+            508,
+            7660
+          ]
+        ]
+      },
+      "watch_final_20min": {
+        "scored": 1781,
+        "correct": 905,
+        "accuracy": 0.5081414935429533,
+        "macro_f1": 0.33815586752146964,
+        "confusion_true_rows": [
+          [
+            35,
+            36,
+            1,
+            54
+          ],
+          [
+            42,
+            578,
+            46,
+            139
+          ],
+          [
+            2,
+            12,
+            0,
+            0
+          ],
+          [
+            19,
+            502,
+            23,
+            292
+          ]
+        ],
+        "predicted_light": 1128,
+        "precision_light": 0.5124113475177305,
+        "deep_among_light": 0.010638297872340425,
+        "window_labeled_epochs": 2239,
+        "pulse_and_motion": 1781,
+        "motion_only": 0,
+        "nights_scored": 46,
+        "simulated_early_calls": {
+          "nights": 57,
+          "early_calls": 0,
+          "stage_at_first_call": {},
+          "median_minutes_early_when_called": null,
+          "stage_at_deadline_all_nights": {
+            "light": 21,
+            "wake": 18,
+            "REM": 17,
+            "unknown": 1
+          }
+        }
+      }
+    },
+    "bidsleep_sparse": {
+      "pulse": {
+        "scored": 44490,
+        "correct": 24251,
+        "accuracy": 0.5450887839964037,
+        "macro_f1": 0.5172184958996318,
+        "confusion_true_rows": [
+          [
+            2041,
+            1547,
+            764,
+            477
+          ],
+          [
+            699,
+            13797,
+            1482,
+            2612
+          ],
+          [
+            322,
+            4099,
+            4339,
+            423
+          ],
+          [
+            87,
+            6998,
+            729,
+            4074
+          ]
+        ],
+        "predicted_light": 26441,
+        "precision_light": 0.521803260088499,
+        "deep_among_light": 0.15502439393366363
+      },
+      "motion": {
+        "scored": 44490,
+        "correct": 21633,
+        "accuracy": 0.48624409979770733,
+        "macro_f1": 0.4639028457260228,
+        "confusion_true_rows": [
+          [
+            2225,
+            2264,
+            25,
+            315
+          ],
+          [
+            634,
+            13369,
+            1793,
+            2794
+          ],
+          [
+            97,
+            4877,
+            3212,
+            997
+          ],
+          [
+            101,
+            7990,
+            970,
+            2827
+          ]
+        ],
+        "predicted_light": 28500,
+        "precision_light": 0.4690877192982456,
+        "deep_among_light": 0.17112280701754387
+      },
+      "combined_trees": {
+        "scored": 44490,
+        "correct": 26060,
+        "accuracy": 0.5857496066531805,
+        "macro_f1": 0.5883655386796072,
+        "confusion_true_rows": [
+          [
+            2752,
+            1477,
+            363,
+            237
+          ],
+          [
+            706,
+            13071,
+            1506,
+            3307
+          ],
+          [
+            137,
+            3483,
+            4992,
+            571
+          ],
+          [
+            69,
+            5886,
+            688,
+            5245
+          ]
+        ],
+        "predicted_light": 23917,
+        "precision_light": 0.5465150311493916,
+        "deep_among_light": 0.14562863235355605
+      },
+      "temporal_network": {
+        "scored": 44490,
+        "correct": 26764,
+        "accuracy": 0.60157338727804,
+        "macro_f1": 0.600939982066174,
+        "confusion_true_rows": [
+          [
+            2632,
+            1741,
+            234,
+            222
+          ],
+          [
+            525,
+            13587,
+            1011,
+            3467
+          ],
+          [
+            113,
+            4235,
+            4462,
+            373
+          ],
+          [
+            76,
+            5290,
+            439,
+            6083
+          ]
+        ],
+        "predicted_light": 24853,
+        "precision_light": 0.5466945640365348,
+        "deep_among_light": 0.1704019635456484
+      },
+      "always_light_accuracy": 0.41784670712519667,
+      "participant_count": 10,
+      "night_count": 57,
+      "labeled_epochs": 47628,
+      "paired_improvement": {
+        "gain": 0.05648460328163632,
+        "bootstrap_95": [
+          0.028584260430859456,
+          0.09233551928360915
+        ],
+        "median_person_gain": 0.051024149981658114,
+        "people_improved": 9,
+        "people_tied": 0,
+        "people_worse": 1
+      },
+      "tree_motion_increment": {
+        "gain": 0.040660822656776806,
+        "bootstrap_95": [
+          0.011591667936526355,
+          0.07968702666825792
+        ],
+        "median_person_gain": 0.03699054128517726,
+        "people_improved": 8,
+        "people_tied": 0,
+        "people_worse": 2
+      },
+      "five_stage_secondary": {
+        "classes": [
+          "wake",
+          "N1",
+          "N2",
+          "N3",
+          "REM"
+        ],
+        "accuracy": 0.5493369296471117,
+        "macro_f1": 0.47294563792774147,
+        "n1_recall": 0.013995801259622114,
+        "confusion_true_rows": [
+          [
+            2932,
+            39,
+            1001,
+            418,
+            439
+          ],
+          [
+            299,
+            40,
+            1335,
+            164,
+            1020
+          ],
+          [
+            617,
+            40,
+            9979,
+            1507,
+            3589
+          ],
+          [
+            176,
+            5,
+            3109,
+            5200,
+            693
+          ],
+          [
+            126,
+            55,
+            4587,
+            831,
+            6289
+          ]
+        ]
+      },
+      "watch_final_20min": {
+        "scored": 1781,
+        "correct": 817,
+        "accuracy": 0.4587310499719259,
+        "macro_f1": 0.2774658710961587,
+        "confusion_true_rows": [
+          [
+            22,
+            59,
+            1,
+            44
+          ],
+          [
+            26,
+            613,
+            55,
+            111
+          ],
+          [
+            2,
+            12,
+            0,
+            0
+          ],
+          [
+            32,
+            596,
+            26,
+            182
+          ]
+        ],
+        "predicted_light": 1280,
+        "precision_light": 0.47890625,
+        "deep_among_light": 0.009375,
+        "window_labeled_epochs": 2239,
+        "pulse_and_motion": 1781,
+        "motion_only": 0,
+        "nights_scored": 46,
+        "simulated_early_calls": {
+          "nights": 57,
+          "early_calls": 0,
+          "stage_at_first_call": {},
+          "median_minutes_early_when_called": null,
+          "stage_at_deadline_all_nights": {
+            "light": 21,
+            "wake": 18,
+            "REM": 17,
+            "unknown": 1
+          }
+        }
+      }
+    },
+    "sleepaccel_native": {
+      "pulse": {
+        "scored": 24941,
+        "correct": 15571,
+        "accuracy": 0.6243133795757989,
+        "macro_f1": 0.5785497588282285,
+        "confusion_true_rows": [
+          [
+            882,
+            625,
+            156,
+            492
+          ],
+          [
+            577,
+            8747,
+            2061,
+            2753
+          ],
+          [
+            18,
+            825,
+            2226,
+            113
+          ],
+          [
+            153,
+            1537,
+            60,
+            3716
+          ]
+        ],
+        "predicted_light": 11734,
+        "precision_light": 0.745440599965911,
+        "deep_among_light": 0.07030850519856827
+      },
+      "motion": {
+        "scored": 24941,
+        "correct": 14205,
+        "accuracy": 0.5695441241329537,
+        "macro_f1": 0.49570727883518023,
+        "confusion_true_rows": [
+          [
+            797,
+            1108,
+            53,
+            197
+          ],
+          [
+            169,
+            10106,
+            1969,
+            1894
+          ],
+          [
+            1,
+            1274,
+            1630,
+            277
+          ],
+          [
+            10,
+            3332,
+            452,
+            1672
+          ]
+        ],
+        "predicted_light": 15820,
+        "precision_light": 0.6388116308470291,
+        "deep_among_light": 0.08053097345132744
+      },
+      "combined_trees": {
+        "scored": 24941,
+        "correct": 15766,
+        "accuracy": 0.6321318311214467,
+        "macro_f1": 0.6002695412327219,
+        "confusion_true_rows": [
+          [
+            896,
+            690,
+            179,
+            390
+          ],
+          [
+            298,
+            8341,
+            2449,
+            3050
+          ],
+          [
+            6,
+            686,
+            2377,
+            113
+          ],
+          [
+            22,
+            1198,
+            94,
+            4152
+          ]
+        ],
+        "predicted_light": 10915,
+        "precision_light": 0.764177737059093,
+        "deep_among_light": 0.06284928996793404
+      },
+      "temporal_network": {
+        "scored": 24941,
+        "correct": 16597,
+        "accuracy": 0.6654504630928992,
+        "macro_f1": 0.6183797894913045,
+        "confusion_true_rows": [
+          [
+            845,
+            728,
+            194,
+            388
+          ],
+          [
+            226,
+            9147,
+            1801,
+            2964
+          ],
+          [
+            15,
+            979,
+            2126,
+            62
+          ],
+          [
+            8,
+            905,
+            74,
+            4479
+          ]
+        ],
+        "predicted_light": 11759,
+        "precision_light": 0.7778722680500042,
+        "deep_among_light": 0.0832553788587465
+      },
+      "always_light_accuracy": 0.5668577843711158,
+      "participant_count": 31,
+      "night_count": 31,
+      "labeled_epochs": 26417,
+      "paired_improvement": {
+        "gain": 0.041137083517100353,
+        "bootstrap_95": [
+          0.010779097375806087,
+          0.0702095372416549
+        ],
+        "median_person_gain": 0.019122609673790775,
+        "people_improved": 20,
+        "people_tied": 0,
+        "people_worse": 11
+      },
+      "tree_motion_increment": {
+        "gain": 0.007818451545647729,
+        "bootstrap_95": [
+          -0.010569714323611926,
+          0.02618106669204063
+        ],
+        "median_person_gain": -0.010438413361169102,
+        "people_improved": 14,
+        "people_tied": 0,
+        "people_worse": 17
+      },
+      "five_stage_secondary": {
+        "classes": [
+          "wake",
+          "N1",
+          "N2",
+          "N3",
+          "REM"
+        ],
+        "accuracy": 0.5778838057816447,
+        "macro_f1": 0.4704007202853018,
+        "n1_recall": 0.012607449856733524,
+        "confusion_true_rows": [
+          [
+            953,
+            26,
+            423,
+            212,
+            541
+          ],
+          [
+            181,
+            22,
+            679,
+            115,
+            748
+          ],
+          [
+            231,
+            43,
+            6636,
+            2437,
+            3046
+          ],
+          [
+            11,
+            0,
+            682,
+            2371,
+            118
+          ],
+          [
+            23,
+            13,
+            891,
+            108,
+            4431
+          ]
+        ]
+      },
+      "watch_final_20min": {
+        "scored": 1092,
+        "correct": 629,
+        "accuracy": 0.576007326007326,
+        "macro_f1": 0.4055306780434382,
+        "confusion_true_rows": [
+          [
+            47,
+            86,
+            1,
+            44
+          ],
+          [
+            6,
+            353,
+            67,
+            36
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            14,
+            208,
+            1,
+            229
+          ]
+        ],
+        "predicted_light": 647,
+        "precision_light": 0.5455950540958269,
+        "deep_among_light": 0.0,
+        "window_labeled_epochs": 1192,
+        "pulse_and_motion": 1092,
+        "motion_only": 0,
+        "nights_scored": 30,
+        "simulated_early_calls": {
+          "nights": 31,
+          "early_calls": 0,
+          "stage_at_first_call": {},
+          "median_minutes_early_when_called": null,
+          "stage_at_deadline_all_nights": {
+            "wake": 6,
+            "unknown": 14,
+            "light": 6,
+            "REM": 5
+          }
+        }
+      }
+    },
+    "sleepaccel_sparse": {
+      "pulse": {
+        "scored": 24936,
+        "correct": 13943,
+        "accuracy": 0.5591514276547963,
+        "macro_f1": 0.48670795401273115,
+        "confusion_true_rows": [
+          [
+            627,
+            889,
+            248,
+            391
+          ],
+          [
+            422,
+            9138,
+            2190,
+            2384
+          ],
+          [
+            27,
+            1187,
+            1835,
+            133
+          ],
+          [
+            55,
+            2886,
+            181,
+            2343
+          ]
+        ],
+        "predicted_light": 14100,
+        "precision_light": 0.6480851063829787,
+        "deep_among_light": 0.08418439716312057
+      },
+      "motion": {
+        "scored": 24936,
+        "correct": 14203,
+        "accuracy": 0.5695781199871671,
+        "macro_f1": 0.4957123973501813,
+        "confusion_true_rows": [
+          [
+            797,
+            1108,
+            53,
+            197
+          ],
+          [
+            169,
+            10105,
+            1969,
+            1891
+          ],
+          [
+            1,
+            1274,
+            1630,
+            277
+          ],
+          [
+            10,
+            3332,
+            452,
+            1671
+          ]
+        ],
+        "predicted_light": 15819,
+        "precision_light": 0.6387887982805487,
+        "deep_among_light": 0.080536064226563
+      },
+      "combined_trees": {
+        "scored": 24936,
+        "correct": 14643,
+        "accuracy": 0.5872232916265641,
+        "macro_f1": 0.5574475857349899,
+        "confusion_true_rows": [
+          [
+            899,
+            751,
+            204,
+            301
+          ],
+          [
+            271,
+            8487,
+            2704,
+            2672
+          ],
+          [
+            11,
+            666,
+            2358,
+            147
+          ],
+          [
+            15,
+            2346,
+            205,
+            2899
+          ]
+        ],
+        "predicted_light": 12250,
+        "precision_light": 0.6928163265306122,
+        "deep_among_light": 0.05436734693877551
+      },
+      "temporal_network": {
+        "scored": 24936,
+        "correct": 15528,
+        "accuracy": 0.6227141482194418,
+        "macro_f1": 0.5779793326320901,
+        "confusion_true_rows": [
+          [
+            837,
+            759,
+            224,
+            335
+          ],
+          [
+            190,
+            9206,
+            1912,
+            2826
+          ],
+          [
+            6,
+            1132,
+            1956,
+            88
+          ],
+          [
+            1,
+            1829,
+            106,
+            3529
+          ]
+        ],
+        "predicted_light": 12926,
+        "precision_light": 0.7122079529630203,
+        "deep_among_light": 0.08757542936716695
+      },
+      "always_light_accuracy": 0.5668110362528072,
+      "participant_count": 31,
+      "night_count": 31,
+      "labeled_epochs": 26417,
+      "paired_improvement": {
+        "gain": 0.06356272056464549,
+        "bootstrap_95": [
+          0.03429538332226465,
+          0.09262086452588603
+        ],
+        "median_person_gain": 0.08695652173913043,
+        "people_improved": 25,
+        "people_tied": 0,
+        "people_worse": 6
+      },
+      "tree_motion_increment": {
+        "gain": 0.028071863971767724,
+        "bootstrap_95": [
+          0.005148679677215293,
+          0.053413458541836115
+        ],
+        "median_person_gain": 0.02346368715083799,
+        "people_improved": 22,
+        "people_tied": 0,
+        "people_worse": 9
+      },
+      "five_stage_secondary": {
+        "classes": [
+          "wake",
+          "N1",
+          "N2",
+          "N3",
+          "REM"
+        ],
+        "accuracy": 0.527590632017966,
+        "macro_f1": 0.435218634806788,
+        "n1_recall": 0.009742120343839542,
+        "confusion_true_rows": [
+          [
+            952,
+            19,
+            494,
+            253,
+            437
+          ],
+          [
+            165,
+            17,
+            760,
+            206,
+            597
+          ],
+          [
+            196,
+            36,
+            6540,
+            2713,
+            2904
+          ],
+          [
+            14,
+            0,
+            629,
+            2369,
+            170
+          ],
+          [
+            22,
+            6,
+            1915,
+            244,
+            3278
+          ]
+        ]
+      },
+      "watch_final_20min": {
+        "scored": 1092,
+        "correct": 544,
+        "accuracy": 0.4981684981684982,
+        "macro_f1": 0.3250405529199465,
+        "confusion_true_rows": [
+          [
+            32,
+            110,
+            4,
+            32
+          ],
+          [
+            4,
+            374,
+            33,
+            51
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            8,
+            297,
+            9,
+            138
+          ]
+        ],
+        "predicted_light": 781,
+        "precision_light": 0.4788732394366197,
+        "deep_among_light": 0.0,
+        "window_labeled_epochs": 1192,
+        "pulse_and_motion": 1091,
+        "motion_only": 1,
+        "nights_scored": 30,
+        "simulated_early_calls": {
+          "nights": 31,
+          "early_calls": 0,
+          "stage_at_first_call": {},
+          "median_minutes_early_when_called": null,
+          "stage_at_deadline_all_nights": {
+            "wake": 6,
+            "unknown": 14,
+            "light": 6,
+            "REM": 5
+          }
+        }
+      }
+    }
+  },
+  "watch_selection": {
+    "validation_native_sparse": {
+      "False": [
+        0.44772727272727275,
+        0.4022727272727273
+      ],
+      "True": [
+        0.4340909090909091,
+        0.4083333333333333
+      ]
+    },
+    "use_motion_history": false
+  }
+}

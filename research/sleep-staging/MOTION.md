@@ -6,7 +6,46 @@ The primary experiment tests whether wrist accelerometry adds information about 
 
 The population fit uses public de-identified recordings. The paired participant splits, sensor coverage rules, model selection, sparse-pulse replay, and secondary five-stage analysis are recorded in this repository. The two available cohorts were examined during the earlier pulse study, which limits claims about a new independent benchmark. Keep the original early-alarm policy while collecting prospective evidence about sensor arrival, battery use, morning alertness and minutes of sleep given up. A daytime test can confirm signal delivery. Only a synchronized EEG or polysomnogram (a full sleep-lab recording) supplies independent stage labels on a new wearer.
 
-At this implementation checkpoint the full archive download and final refit are in progress. The watch resource in this revision contains a status marker; fitted research weights and measured performance follow in a subsequent revision. The population model requires no personal recordings.
+## Results
+
+The selected model was a causal temporal convolutional network. Selection accuracy averaged over recorded and sparse pulse was 59.1% for the trees and 62.8% for the temporal network (best epoch 14). Final training used 194 nights from 37 people. The two evaluation groups contained 57 nights from 10 different BIDSleep participants and one night each from 31 SleepAccel participants. Each result below asks whether the model classified the preceding 30 seconds correctly as wake, light (N1 or N2), deep (N3), or REM.
+
+| Evaluation | Scored intervals | Always light | Pulse only | Motion only | Selected pulse + motion | Gain vs pulse, points (95% interval) | Macro F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BIDSleep, recorded pulse | 44,504/47,628 | 41.8% | 61.5% | 48.6% | **65.6%** | +4.1 (+2.6 to +5.6) | 0.653 |
+| BIDSleep, sparse pulse | 44,490/47,628 | 41.8% | 54.5% | 48.6% | **60.2%** | +5.6 (+2.9 to +9.2) | 0.601 |
+| SleepAccel, recorded pulse | 24,941/26,417 | 56.7% | 62.4% | 57.0% | **66.5%** | +4.1 (+1.1 to +7.0) | 0.618 |
+| SleepAccel, sparse pulse | 24,936/26,417 | 56.7% | 55.9% | 57.0% | **62.3%** | +6.4 (+3.4 to +9.3) | 0.578 |
+
+With identical boosted-tree settings and sparse pulse in the external lab, adding movement changed accuracy by **+2.8 percentage points** (participant-resampled 95% interval +0.5 to +5.3). It improved the score for 22 of 31 people, tied for 0, and reduced it for 9. Macro F1 averages the balance of precision and recall across the four stages, giving rare stages equal weight. The intervals represent variation between the sampled participants. The number of 30-second intervals greatly exceeds the number of independent sleepers.
+
+![Held-out four-stage accuracy across the two labs and pulse sampling rates](motion-comparison.png)
+
+### Distinguishing the five stages
+
+The five-stage boosted-tree model keeps N1 separate from N2. N1 recall is the fraction of reference N1 intervals correctly identified as N1.
+
+| Evaluation | Five-stage accuracy | Macro F1 | N1 recall |
+|---|---:|---:|---:|
+| BIDSleep, recorded pulse | 58.8% | 0.501 | 1.5% |
+| BIDSleep, sparse pulse | 54.9% | 0.473 | 1.4% |
+| SleepAccel, recorded pulse | 57.8% | 0.470 | 1.3% |
+| SleepAccel, sparse pulse | 52.8% | 0.435 | 1.0% |
+
+### What the watch can use at alarm time
+
+The compact watch model uses the current 30-second motion interval and has no access to the recording start time. It can use passive pulse collected earlier. When pulse is stale, the model uses movement alone. Each replay starts motion collection at the opening of the last 20 minutes of the recording. The research model above has access to continuous earlier motion.
+
+| Proxy window | Scored / labeled | Four-stage accuracy | Deep among predicted light | Early calls / nights | Reference light at first early call | Median minutes early on called nights |
+|---|---:|---:|---:|---:|---:|---:|
+| BIDSleep, recorded pulse | 1,781/2,239 | 50.8% | 1.1% | 0/57 | — | — |
+| BIDSleep, sparse pulse | 1,781/2,239 | 45.9% | 0.9% | 0/57 | — | — |
+| SleepAccel, recorded pulse | 1,092/1,192 | 57.6% | 0.0% | 0/31 | — | — |
+| SleepAccel, sparse pulse | 1,092/1,192 | 49.8% | 0.0% | 0/31 | — | — |
+
+The rule made zero early calls across the 88 distinct evaluation nights at either pulse sampling rate. Its precision when making a real early call is therefore unknown. The simulated rule required two consecutive light scores of at least 0.80. The scores are uncalibrated. Recording-end windows may include awake time and can differ from a chosen morning window. The simulation does not measure how someone felt after waking. The watch records its estimates for prospective testing while the existing alarm handles the deadline.
+
+[All counts, confusion matrices, selection curves and checks](motion-results.json) · [Watch model](watch-stage-v1.json) · [Five-stage model](five-stage-trees.joblib) · [Four-stage fitted weights](motion-pulse-tcn.pt)
 
 ## Development and evaluation
 
