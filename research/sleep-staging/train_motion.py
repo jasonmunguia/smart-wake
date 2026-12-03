@@ -91,7 +91,8 @@ def train(root, output, device):
                 predictions[choice] = network[mask]
             strongest = predictions[choice if choice == "temporal_network" else "combined_trees"]
             entry = {name: measures(y, p) for name, p in predictions.items()}
-            entry.update({"participant_count": int(test.subject.nunique()), "night_count": int(test.record.nunique()),
+            entry.update({"always_light_accuracy": float((y == 1).mean()),
+                          "participant_count": int(test.subject.nunique()), "night_count": int(test.record.nunique()),
                           "labeled_epochs": int((frame.stage.notna() & frame.sampling.eq(rate)).sum()),
                           "paired_improvement": paired_change(y, strongest, predictions["pulse"], test.subject.to_numpy())})
             fine_truth = test.stage5.to_numpy(dtype=int)
