@@ -21,18 +21,39 @@ def export_trees(model, features):
     return {"features": features, "base": model._baseline_prediction.ravel().tolist(), "trees": trees}
 
 
-def fit_watch(frame, path):
+HISTORY_METRICS = ["accel_spread", "step_mean", "moving_fraction"]
+HISTORY_FIELDS = [f"window_{name}_{width}" for width in (4, 20) for name in HISTORY_METRICS]
+
+
+def window_features(frame):
+    # Training chunks mimic a cold motion stream every 20 minutes. During evaluation
+    # the caller passes only the actual proxy window, whose first epoch starts cold.
+    frame = frame.copy()
+    order = frame.groupby(["record", "sampling"], sort=False).cumcount() // 40
+    grouping = frame.groupby([frame.record, frame.sampling, order], sort=False)[HISTORY_METRICS]
+    for width in (4, 20):
+        means = grouping.rolling(width, min_periods=1).mean().droplevel([0, 1, 2])
+        for name in HISTORY_METRICS:
+            frame[f"window_{name}_{width}"] = means[name].reindex(frame.index)
+    return frame
+
+
+def fit_watch(frame, path, history=False):
+    if history:
+        frame = window_features(frame)
+    motion_fields = WATCH_MOTION + (HISTORY_FIELDS if history else [])
     stages = frame.stage.notna() & frame.motion_coverage.ge(.8)
     fresh = stages & frame.age_s.le(300)
-    features = WATCH_MOTION + WATCH_PULSE
+    features = motion_fields + WATCH_PULSE
     fusion = classifier().set_params(max_iter=80, max_leaf_nodes=15)
     fusion.fit(frame.loc[fresh, features], frame.stage[fresh].astype(int))
     movement = classifier().set_params(max_iter=80, max_leaf_nodes=15)
     native = stages & frame.sampling.eq("native")
-    movement.fit(frame.loc[native, WATCH_MOTION], frame.stage[native].astype(int))
-    payload = {"version": 1, "stages": STAGES, "fusion": export_trees(fusion, features),
-               "motion": export_trees(movement, WATCH_MOTION)}
-    path.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False) + "\n")
+    movement.fit(frame.loc[native, motion_fields], frame.stage[native].astype(int))
+    if path is not None:
+        payload = {"version": 1, "stages": STAGES, "fusion": export_trees(fusion, features),
+                   "motion": export_trees(movement, motion_fields)}
+        path.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False) + "\n")
     return fusion, movement
 
 
@@ -40,12 +61,14 @@ def watch_evaluation(test, models):
     # Final 20 minutes of recording are a proxy window; lab recording end is not an alarm.
     distance = test.groupby("record", sort=False).cumcount(ascending=False)
     window = test[distance.lt(40)].copy()
+    if HISTORY_FIELDS[0] in models[1].feature_names_in_:
+        window = window_features(window)
     valid = window.motion_coverage.ge(.8)
     measured = window[valid]
     fresh = measured.age_s.le(300).to_numpy()
     probabilities = np.empty((len(measured), len(STAGES)))
-    for selected, model, features in [(fresh, models[0], WATCH_MOTION + WATCH_PULSE),
-                                      (~fresh, models[1], WATCH_MOTION)]:
+    for selected, model in [(fresh, models[0]), (~fresh, models[1])]:
+        features = model.feature_names_in_.tolist()
         if selected.any():
             probabilities[selected] = model.predict_proba(measured.loc[selected, features])
     known = measured.stage.notna().to_numpy()

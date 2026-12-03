@@ -6,7 +6,7 @@ import pandas as pd
 from motion_features import motion_features
 from motion_study import WATCH_MOTION
 from train import pulse_features
-from watch_candidate import WATCH_PULSE
+from watch_candidate import HISTORY_METRICS, WATCH_PULSE
 
 
 def make_fixture(models, target):
@@ -25,10 +25,13 @@ def make_fixture(models, target):
         features = pulse_features(pulse, 180).iloc[-1][WATCH_PULSE]
         fresh = bool(features.age_s <= 300)
         values = dict(movement)
+        for width in (4, 20):
+            for name in HISTORY_METRICS:
+                values[f"window_{name}_{width}"] = movement[name]
         if fresh:
             values.update(features.dropna().to_dict())
-        fields = WATCH_MOTION + (WATCH_PULSE if fresh else [])
         model = models[0 if fresh else 1]
+        fields = model.feature_names_in_.tolist()
         prob = model.predict_proba(pd.DataFrame([values]).reindex(columns=fields))[0]
         rows.append({"scenario": k, "pulse_ages_bpm": np.column_stack([ages, pulse[:, 1]]).tolist(),
                      "values": values, "probabilities": prob.tolist()})

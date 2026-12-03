@@ -65,7 +65,10 @@ def paired_change(truth, new, baseline, subjects):
     totals = grouped.to_numpy()
     which = np.random.default_rng(SEED).integers(len(totals), size=(2000, len(totals)))
     draws = totals[which].sum(axis=1)
-    return {"gain": float(delta.mean()), "bootstrap_95": np.quantile(draws[:, 0]/draws[:, 1], [.025,.975]).tolist()}
+    gains = totals[:, 0]/totals[:, 1]
+    return {"gain": float(delta.mean()), "bootstrap_95": np.quantile(draws[:, 0]/draws[:, 1], [.025,.975]).tolist(),
+            "median_person_gain": float(np.median(gains)), "people_improved": int((gains > 0).sum()),
+            "people_tied": int((gains == 0).sum()), "people_worse": int((gains < 0).sum())}
 
 
 def initial_split():

@@ -65,7 +65,14 @@ def train(root, output, device):
     fine_model = classifier().fit(dev.loc[good, cols], dev.stage5[good].astype(int))
     joblib.dump({"model": fine_model, "features": cols, "stages": fine_names},
                 output/"five-stage-trees.joblib", compress=3)
-    watch = fit_watch(dev, output / "watch-stage-v1.json")
+    window_scores = {}
+    for history in (False, True):
+        candidate = fit_watch(fit, None, history)
+        window_scores[str(history)] = [watch_evaluation(val[val.sampling.eq(rate)], candidate)["accuracy"]
+                                       for rate in ("native", "sparse")]
+    use_history = np.mean(window_scores["True"]) > np.mean(window_scores["False"])
+    result["watch_selection"] = {"validation_native_sparse": window_scores, "use_motion_history": bool(use_history)}
+    watch = fit_watch(dev, output / "watch-stage-v1.json", history=use_history)
     make_fixture(watch, output / "watch-parity.json")
     for cohort in ("bidsleep", "sleepaccel"):
         subset = [p for p in paths if p.parent.parent.name in holdout_ids] if cohort == "bidsleep" else None

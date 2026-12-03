@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 from motion_features import motion_features
-from watch_candidate import replay
+from watch_candidate import HISTORY_METRICS, replay, window_features
 
 
 class MotionTests(unittest.TestCase):
@@ -24,6 +24,16 @@ class MotionTests(unittest.TestCase):
         empty = motion_features(self.samples[:0], 4)
         self.assertTrue(empty.accel_spread.isna().all())
         self.assertTrue((empty.motion_coverage == 0).all())
+
+    def test_watch_history_resets_and_excludes_future(self):
+        frame = pd.DataFrame({name: np.arange(45, dtype=float) for name in HISTORY_METRICS})
+        frame["sampling"], frame["record"] = "native", "record"
+        frame.loc[38, "step_mean"] = np.nan
+        result = window_features(frame)
+        self.assertEqual(result.loc[39, "window_step_mean_4"], (36+37+39)/3)
+        self.assertEqual(result.loc[40, "window_step_mean_20"], 40.)
+        prefix = window_features(frame.iloc[:12])
+        pd.testing.assert_frame_equal(prefix, result.iloc[:12])
 
     def test_replay_uses_only_scores_and_breaks_at_gaps(self):
         frame = pd.DataFrame({"record": ["a"]*6 + ["b"]*4, "light_score":
