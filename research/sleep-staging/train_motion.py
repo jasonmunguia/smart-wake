@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from motion_study import META, eligible, initial_split, measures, paired_change, records
 from sequence_model import fit_sequence, infer, sequences
+from sklearn.metrics import confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
 from threadpoolctl import threadpool_limits
 from train import SEED, classifier
@@ -60,6 +61,10 @@ def train(root, output, device):
         net, med, scale, _, _ = fit_sequence(dev, None, cols, SEED, steps, device)
         torch.save({"state": net.state_dict(), "features": cols, "median": torch.tensor(med),
                     "scale": torch.tensor(scale), "stages": result["classes"]}, output/"motion-pulse-tcn.pt")
+    fine_names = ["wake", "N1", "N2", "N3", "REM"]
+    fine_model = classifier().fit(dev.loc[good, cols], dev.stage5[good].astype(int))
+    joblib.dump({"model": fine_model, "features": cols, "stages": fine_names},
+                output/"five-stage-trees.joblib", compress=3)
     watch = fit_watch(dev, output / "watch-stage-v1.json")
     make_fixture(watch, output / "watch-parity.json")
     for cohort in ("bidsleep", "sleepaccel"):
@@ -82,6 +87,13 @@ def train(root, output, device):
             entry.update({"participant_count": int(test.subject.nunique()), "night_count": int(test.record.nunique()),
                           "labeled_epochs": int((frame.stage.notna() & frame.sampling.eq(rate)).sum()),
                           "paired_improvement": paired_change(y, strongest, predictions["pulse"], test.subject.to_numpy())})
+            fine_truth = test.stage5.to_numpy(dtype=int)
+            fine_pred = fine_model.predict(test[cols])
+            matrix = confusion_matrix(fine_truth, fine_pred, labels=range(5))
+            entry["five_stage_secondary"] = {
+                "classes": fine_names, "accuracy": float((fine_truth == fine_pred).mean()),
+                "macro_f1": float(f1_score(fine_truth, fine_pred, labels=range(5), average="macro")),
+                "n1_recall": float(matrix[1,1]/matrix[1].sum()), "confusion_true_rows": matrix.tolist()}
             entry["watch_final_20min"] = watch_evaluation(frame[frame.sampling.eq(rate)], watch)
             result["evaluation"][f"{cohort}_{rate}"] = entry
             print(cohort, rate, {k: round(v["accuracy"], 4) for k,v in entry.items()

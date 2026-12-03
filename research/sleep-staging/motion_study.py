@@ -4,10 +4,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.io import loadmat
 from sklearn.metrics import confusion_matrix, f1_score
 from train import SEED, STAGES, night, pulse_features
 
-META = {"subject", "record", "sampling", "stage"}
+META = {"subject", "record", "sampling", "stage", "stage5"}
 WATCH_MOTION = ["accel_spread", "step_mean", "step_p90", "moving_fraction", "orientation_change"]
 
 
@@ -18,6 +19,15 @@ def records(root, cohort, paths=None):
     chunks = []
     for path in paths:
         person, pulse, labels = night(path, cohort)
+        if cohort == "bidsleep":
+            fine = pd.Series(loadmat(path, squeeze_me=True)["expert_label"].ravel())
+            fine = fine.where(fine.isin(range(5)))
+        else:
+            raw = pd.Series(np.loadtxt(path, usecols=1))
+            fine = raw.map({0: 0, 1: 1, 2: 2, 3: 3, 5: 4})
+        collapsed = fine.map({0: 0, 1: 1, 2: 1, 3: 2, 4: 3})
+        if not np.array_equal(collapsed.to_numpy(), labels.to_numpy(), equal_nan=True):
+            raise ValueError(f"Inconsistent label encoding: {path}")
         folder = path.parent if cohort == "bidsleep" else root / cohort / "motion-features" / person
         with np.load(folder / "motion-features.npz") as cached:
             motion = pd.DataFrame(cached["features"], columns=cached["columns"].tolist())
@@ -29,6 +39,7 @@ def records(root, cohort, paths=None):
             frame["record"] = f"{person}/{path.parent.name}"
             frame["subject"] = person
             frame["stage"] = labels
+            frame["stage5"] = fine
             frame["sampling"] = "sparse" if sparse else "native"
             chunks.append(frame)
     return pd.concat(chunks, ignore_index=True)
