@@ -99,7 +99,9 @@ def train(root, output, device):
             entry.update({"always_light_accuracy": float((y == 1).mean()),
                           "participant_count": int(test.subject.nunique()), "night_count": int(test.record.nunique()),
                           "labeled_epochs": int((frame.stage.notna() & frame.sampling.eq(rate)).sum()),
-                          "paired_improvement": paired_change(y, strongest, predictions["pulse"], test.subject.to_numpy())})
+                          "paired_improvement": paired_change(y, strongest, predictions["pulse"], test.subject.to_numpy()),
+                          "tree_motion_increment": paired_change(y, predictions["combined_trees"], predictions["pulse"],
+                                                               test.subject.to_numpy())})
             fine_truth = test.stage5.to_numpy(dtype=int)
             fine_pred = fine_model.predict(test[cols])
             matrix = confusion_matrix(fine_truth, fine_pred, labels=range(5))
