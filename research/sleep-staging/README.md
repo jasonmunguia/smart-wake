@@ -28,6 +28,16 @@ The table shows the percentage of eligible 30-second intervals with the correct 
 
 On external lab data, resampling whole people gives a 95% interval of **59.9–65.4%** for the second model's original-rate accuracy and **52.6–58.2%** for its thinned accuracy. At the original rate, 73.1% of the intervals it called light were truly light. In 6.9% of those light calls the person was in deep sleep. With thinned inputs these figures became 63.6% and 8.4%. These proportions cover the whole recording. They do not measure alarm-time errors or the effects of waking a person early. The JSON includes the counts, each stage's recall and precision, and participant split. [Full evaluation](results.json)
 
+## Training audit
+
+A clean refit reproduced both published estimators and the full metrics file byte for byte. The participant lists are disjoint. Each of the 253 BIDSleep nights has a distinct pulse file and at least one valid pulse reading within its expert-labeled recording. Three regression tests cover timestamp boundaries, stale pulse and sparse sampling. These checks establish how the offline fit behaves. Live sample delivery and wake outcomes require separate testing.
+
+Two training nights have different counts of expert and automated stage labels. The original models used only expert labels. A new mixed-rate fit excluding both nights reached 62.0% on the external study at its original sampling rate, compared with 62.6% in the published fit. With thinned readings the corresponding accuracies were 55.5% and 55.4%. Across five rotations holding out whole development participants, pooled original-rate accuracy was 60.3% (individual folds 56.4–63.6%).
+
+On the 251 equal-length nights, the Dreem automated stage and the expert's reviewed stage agreed on 82.0% of 211,341 intervals scored by both, or 87.7% when N1 and N2 were combined. One expert reviewed the automated staging, so this comparison cannot measure agreement between independent readers. In the separate lab cohort, a recent reading of exactly 60 BPM occurred in 770 intervals from 23 people, spanning every stage.
+
+Restricting predictions to a high model score trades accuracy for coverage. At a light-sleep score of at least 0.8, 737 of 847 selected original-rate intervals were truly light (87.0%). Those selections covered 3.2% of eligible intervals. With five-minute sampling the same threshold selected 60 of 26,300 intervals and 38 of those were truly light. This was an exploratory whole-night check on previously inspected data. Prospective evaluation inside users' actual wake windows is needed before applying a threshold to an alarm. [Audit results](audit-results.json) · [BIDSleep label documentation](https://physionet.org/content/bidsleep-dataset/1.0.1/README.md)
+
 ## Reproduce the fit
 
 From this directory, with Python 3.11 and internet access, run the following commands. Downloaded public records stay under the ignored data directory. The fetcher checks every pulse and label file against the source checksum. Load joblib model files only from a trusted source.
@@ -38,6 +48,7 @@ python3.11 -m venv .venv
 .venv/bin/python fetch.py data
 .venv/bin/python -m unittest -v test_features
 .venv/bin/python train.py data .
+.venv/bin/python audit.py data
 MPLBACKEND=Agg .venv/bin/python plot_results.py
 ```
 

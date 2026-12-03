@@ -1,0 +1,128 @@
+{
+  "unequal_label_streams": [
+    {
+      "participant": "Bidslab01",
+      "night": "4",
+      "expert_intervals": 771,
+      "headband_intervals": 935
+    },
+    {
+      "participant": "Bidslab30",
+      "night": "6",
+      "expert_intervals": 851,
+      "headband_intervals": 849
+    }
+  ],
+  "paired_nights": 251,
+  "paired_intervals": 211341,
+  "five_class_agreement": 0.8200964318329146,
+  "four_class_agreement": 0.8768009993328317,
+  "sensitivity_training_nights": 194,
+  "development_cross_validation": {
+    "folds": [
+      {
+        "test_people": [
+          "Bidslab08",
+          "Bidslab09",
+          "Bidslab10",
+          "Bidslab19",
+          "Bidslab39",
+          "Bidslab44",
+          "Bidslab51",
+          "Bidslab63"
+        ],
+        "scored": 33680,
+        "correct": 19982,
+        "accuracy": 0.5932897862232779
+      },
+      {
+        "test_people": [
+          "Bidslab00",
+          "Bidslab11",
+          "Bidslab31",
+          "Bidslab34",
+          "Bidslab40",
+          "Bidslab43",
+          "Bidslab60",
+          "Bidslab62"
+        ],
+        "scored": 41763,
+        "correct": 24924,
+        "accuracy": 0.5967962071690253
+      },
+      {
+        "test_people": [
+          "Bidslab01",
+          "Bidslab17",
+          "Bidslab20",
+          "Bidslab45",
+          "Bidslab49",
+          "Bidslab52",
+          "Bidslab53"
+        ],
+        "scored": 27586,
+        "correct": 17334,
+        "accuracy": 0.6283622127165954
+      },
+      {
+        "test_people": [
+          "Bidslab13",
+          "Bidslab16",
+          "Bidslab30",
+          "Bidslab38",
+          "Bidslab56",
+          "Bidslab66",
+          "Bidslab68"
+        ],
+        "scored": 30919,
+        "correct": 19659,
+        "accuracy": 0.6358226333322552
+      },
+      {
+        "test_people": [
+          "Bidslab15",
+          "Bidslab22",
+          "Bidslab32",
+          "Bidslab36",
+          "Bidslab47",
+          "Bidslab55",
+          "Bidslab65"
+        ],
+        "scored": 29257,
+        "correct": 16500,
+        "accuracy": 0.5639675974980347
+      }
+    ],
+    "pooled_accuracy": 0.6029165773107441
+  },
+  "native_external_accuracy_without_unequal_nights": 0.6200676009266644,
+  "native_light_score_at_least_0_8": {
+    "eligible": 26331,
+    "selected": 847,
+    "people_with_calls": 27,
+    "actual_stage_counts": {
+      "light": 737,
+      "wake": 30,
+      "deep": 56,
+      "REM": 24
+    }
+  },
+  "external_epochs_at_60_bpm_by_lab_stage": {
+    "wake": 80,
+    "light": 410,
+    "deep": 84,
+    "REM": 196
+  },
+  "external_people_at_60_bpm": 23,
+  "sparse_external_accuracy_without_unequal_nights": 0.5552851711026616,
+  "sparse_light_score_at_least_0_8": {
+    "eligible": 26300,
+    "selected": 60,
+    "people_with_calls": 7,
+    "actual_stage_counts": {
+      "wake": 14,
+      "light": 38,
+      "REM": 8
+    }
+  }
+}
