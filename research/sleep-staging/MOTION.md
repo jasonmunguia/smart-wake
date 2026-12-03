@@ -47,6 +47,10 @@ The rule made zero early calls across the 88 distinct evaluation nights at eithe
 
 [All counts, confusion matrices, selection curves and checks](motion-results.json) · [Watch model](watch-stage-v1.json) · [Five-stage model](five-stage-trees.joblib) · [Four-stage fitted weights](motion-pulse-tcn.pt)
 
+## Verification record
+
+Two complete CPU fits from the prepared source data reproduced the metrics, fitted tree artifacts, neural-network parameters and exported watch weights. Replaying the first 20 minutes of a public SleepAccel recording through the unlabeled CSV interface matched the whole-night evaluation on all 40 stage calls and their scores within numerical tolerance. Nine Python tests, 86 Swift trial checks and eight Python-to-Swift feature and prediction comparisons passed. The watch simulator and iPhone companion builds embedded the same final watch model (SHA-256 `d351f720b2cbaf6022234f590faeae93961985a3a633285d6496546f4f90f813`). Installation of this model on a physical Series 7, overnight data delivery, battery consumption, and benefit versus a fixed alarm or AutoSleep require field testing.
+
 ## Development and evaluation
 
 1. Use the previously published 37-person training split from BIDSleep. Omit the two training nights flagged in the label audit. Preserve the original set of 10 held-out people and the independent 31-person SleepAccel cohort. The study groups have been used in earlier research iterations.
