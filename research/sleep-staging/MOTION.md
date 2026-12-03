@@ -41,6 +41,7 @@ curl -fL --retry 3 -C - -o data/sleepaccel.zip https://physionet.org/content/sle
 .venv/bin/python prepare_motion.py data data/sleepaccel.zip sleepaccel
 .venv/bin/python -m unittest -v test_features test_motion test_sequence
 .venv/bin/python train_motion.py data . --device cpu
+.venv/bin/python verify_replay.py data data/sleepaccel.zip
 MPLBACKEND=Agg .venv/bin/python plot_motion.py .
 ```
 
