@@ -312,14 +312,17 @@ struct WindowEditor: View {
     var body: some View {
         NavigationStack {
             List {
-                Group {
-                    NavigationLink("Earliest · " + clock(draft.start)) { ClockEditor(title: "Earliest", value: $draft.start) }
-                    NavigationLink("Latest · " + clock(draft.end)) { ClockEditor(title: "Latest", value: $draft.end) }
-                }.disabled(alarm.isOn(draft))
+                WindowDial(window: $draft, editable: !alarm.isOn(draft))
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                if draft.minutes > Trial.liveMinutes {
+                    Text("Live sensing starts at " + clock((draft.end - Trial.liveMinutes + 1440) % 1440) + ".")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if alarm.isOn(draft) { Text("Switch this window off to edit it.").font(.footnote) }
                 else {
                     let valid = Trial.bounds(from: draft.start, to: draft.end, now: Date()) != nil
-                    if !valid { Text("Choose a window 1–28 minutes wide.") }
+                    if !valid { Text("These times are unavailable for the next wake window.") }
                     Button("Save window") {
                         Task {
                             let isNew = !alarm.windows.contains(where: { $0.id == draft.id })
@@ -343,19 +346,99 @@ func clock(_ minutes: Int) -> String {
     return date.formatted(date: .omitted, time: .shortened)
 }
 
-struct ClockEditor: View {
-    let title: String
-    @Binding var value: Int
+private struct WindowDial: View {
+    @Binding var window: WakeWindow
+    let editable: Bool
+    @State private var earliest = true
+    @State private var crown = 0.0
+    @FocusState private var dialFocused: Bool
+
+    // One revolution covers two hours, so a 90-minute selection fills three quarters.
+    private func angle(_ minutes: Int) -> Angle { .degrees(Double(minutes % 120) * 3 - 90) }
+
     var body: some View {
-        Form {
-            Picker("Hour (24h)", selection: Binding(get: { value/60 }, set: { value = $0*60 + value%60 })) {
-                ForEach(0..<24, id: \.self) { Text(String($0)).tag($0) }
+        VStack(spacing: 3) {
+            ZStack {
+                Canvas { context, size in
+                    let center = CGPoint(x: size.width/2, y: size.height/2)
+                    let radius = min(center.x, center.y) - 10
+                    func point(_ angle: Angle, _ r: CGFloat) -> CGPoint {
+                        CGPoint(x: center.x + cos(angle.radians)*r, y: center.y + sin(angle.radians)*r)
+                    }
+                    let ring = CGRect(x: center.x-radius, y: center.y-radius, width: 2*radius, height: 2*radius)
+                    context.stroke(Path(ellipseIn: ring), with: .color(.gray.opacity(0.4)), lineWidth: 7)
+                    for tick in stride(from: 0, to: 120, by: 10) {
+                        var mark = Path()
+                        mark.move(to: point(angle(tick), radius-8))
+                        mark.addLine(to: point(angle(tick), radius-11))
+                        context.stroke(mark, with: .color(.secondary), lineWidth: 1)
+                    }
+                    let start = angle(window.start)
+                    var arc = Path()
+                    arc.addArc(center: center, radius: radius, startAngle: start,
+                               endAngle: .degrees(start.degrees + Double(window.minutes)*3), clockwise: false)
+                    context.stroke(arc, with: .color(.green), style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    for active in [false, true] {
+                        let isStart = active == earliest
+                        let pos = point(angle(isStart ? window.start : window.end), radius)
+                        let r: CGFloat = active ? 7 : 5
+                        let handle = Path(ellipseIn: CGRect(x: pos.x-r, y: pos.y-r, width: 2*r, height: 2*r))
+                        context.fill(handle, with: .color(active ? .white : .green))
+                        context.stroke(handle, with: .color(.black), lineWidth: 1.5)
+                    }
+                }
+                .gesture(SpatialTapGesture().onEnded { tap in
+                    let phase = atan2(tap.location.y - 51, tap.location.x - 51)
+                    // Cosine gives the nearer handle even when the selection crosses twelve.
+                    select(cos(phase - angle(window.start).radians) >= cos(phase - angle(window.end).radians))
+                })
+                VStack(spacing: -2) {
+                    Text(String(window.minutes)).font(.title2.bold()).monospacedDigit()
+                    Text("min").font(.caption2).foregroundStyle(.secondary)
+                }.allowsHitTesting(false)
             }
-            Picker("Minute", selection: Binding(get: { value%60 }, set: { value = (value/60)*60 + $0 })) {
-                ForEach(0..<60, id: \.self) { Text(String(format: "%02d",$0)).tag($0) }
+            .frame(width: 102, height: 102)
+            .focusable(editable).focused($dialFocused)
+            .digitalCrownRotation($crown, from: -1_000_000, through: 1_000_000, by: 1,
+                                  sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
+            .onChange(of: crown) { old, new in
+                if editable { window.turn(by: Int(new.rounded()) - Int(old.rounded()), earliest: earliest) }
             }
-            Text(clock(value))
-        }.navigationTitle(title)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(earliest ? "Earliest wake time" : "Latest wake time")
+            .accessibilityValue(clock(earliest ? window.start : window.end))
+            .accessibilityAdjustableAction { direction in
+                if editable { window.turn(by: direction == .increment ? 1 : -1, earliest: earliest) }
+            }
+            HStack(spacing: 4) {
+                endpoint("Earliest", start: true)
+                endpoint("Latest", start: false)
+            }
+        }
+        .onAppear { dialFocused = editable }
+    }
+
+    private func select(_ start: Bool) {
+        guard editable else { return }
+        earliest = start
+        dialFocused = true
+    }
+
+    private func endpoint(_ label: String, start: Bool) -> some View {
+        let time = clock(start ? window.start : window.end)
+        return Button { select(start) } label: {
+            VStack(spacing: 0) {
+                Text(label).font(.caption2)
+                Text(time).font(.footnote.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(earliest == start ? Color.green.opacity(0.18) : Color.gray.opacity(0.16),
+                        in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain).foregroundStyle(earliest == start ? Color.green : .primary)
+        .disabled(!editable).accessibilityLabel(label).accessibilityValue(time)
+        .accessibilityHint("Select, then turn the Digital Crown")
+        .accessibilityIdentifier(start ? "earliest-handle" : "latest-handle")
     }
 }
 

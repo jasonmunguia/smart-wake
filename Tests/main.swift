@@ -11,7 +11,21 @@ let now = ISO8601DateFormatter().date(from: "2026-11-29T07:00:00Z")!
 let dates = Trial.bounds(from: 1435, to: 10, now: now, calendar: cal)!
 check(dates.1.timeIntervalSince(dates.0) == 900, "overnight window")
 check(Trial.bounds(from: 600, to: 600, now: now) == nil, "zero window")
-check(Trial.bounds(from: 600, to: 629, now: now) == nil, "platform time limit")
+check(Trial.bounds(from: 600, to: 691, now: now) == nil, "over 90 minutes")
+let long = Trial.bounds(from: 1410, to: 60, now: now, calendar: cal)!
+check(long.1.timeIntervalSince(long.0) == 5400, "90 minutes across midnight")
+check(long.1.timeIntervalSince(Trial.monitoringStart(earliest: long.0, latest: long.1)) == 1680, "deadline stays inside watch runtime")
+check(Trial.monitoringStart(earliest: dates.0, latest: dates.1) == dates.0, "short window monitors from opening")
+var dial = WakeWindow(start: 1430, end: 15)
+dial.turn(by: 10, earliest: false)
+check(dial.start == 1430 && dial.end == 25, "latest handle moves independently")
+dial.turn(by: 14, earliest: true)
+check(dial.start == 4 && dial.end == 25, "earliest handle wraps through midnight")
+dial.turn(by: 75, earliest: false)
+check(dial.end == 100 && dial.start == 10 && dial.minutes == 90, "overlap pushes opposite handle at upper limit")
+dial.turn(by: 100, earliest: true)
+check(dial.start == 110 && dial.end == 111 && dial.minutes == 1, "handles cannot invert")
+check(HealthConnection.checked(sleep: false, heart: true, confirmedAt: nil, now: now, bothGrantsKnown: true) == .firstNight, "verified Health grants permit first-night deadline")
 check(Trial.bounds(from: -1, to: 10, now: now) == nil, "invalid start")
 let spring = ISO8601DateFormatter().date(from: "2026-03-08T07:00:00Z")!
 check(Trial.bounds(from: 115, to: 125, now: spring, calendar: cal) == nil, "DST missing end")

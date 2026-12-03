@@ -8,6 +8,21 @@ struct WakeWindow: Identifiable, Codable, Equatable {
     var id = UUID()
     var start: Int
     var end: Int
+
+    static let maximumMinutes = 90
+    var minutes: Int { (end - start + 1440) % 1440 }
+
+    mutating func turn(by delta: Int, earliest: Bool) {
+        func wrapped(_ minute: Int) -> Int { (minute % 1440 + 1440) % 1440 }
+        let width = min(Self.maximumMinutes, max(1, minutes + (earliest ? -delta : delta)))
+        if earliest {
+            start = wrapped(start + delta)
+            end = wrapped(start + width)
+        } else {
+            end = wrapped(end + delta)
+            start = wrapped(end - width)
+        }
+    }
 }
 
 enum HealthConnection: Equatable {
@@ -15,7 +30,8 @@ enum HealthConnection: Equatable {
     case readings(sleep: Bool, heart: Bool)
     case unavailable(String)
 
-    static func checked(sleep: Bool, heart: Bool, confirmedAt: Date?, now: Date) -> Self {
+    static func checked(sleep: Bool, heart: Bool, confirmedAt: Date?, now: Date, bothGrantsKnown: Bool = false) -> Self {
+        if heart && !sleep && bothGrantsKnown { return .firstNight }
         if heart, let confirmedAt, (0..<86400).contains(now.timeIntervalSince(confirmedAt)) { return .firstNight }
         return .readings(sleep: sleep, heart: heart)
     }
@@ -139,12 +155,19 @@ struct Night: Identifiable, Codable {
 }
 
 struct Trial {
+    // Keep two minutes of the 30-minute smart alarm session for delivering the deadline alert.
+    static let liveMinutes = 28
+
+    static func monitoringStart(earliest: Date, latest: Date) -> Date {
+        max(earliest, latest.addingTimeInterval(-Double(liveMinutes * 60)))
+    }
+
     static func bounds(from start: Int, to end: Int, now: Date, calendar: Calendar = .current) -> (Date, Date)? {
         guard (0..<1440).contains(start), (0..<1440).contains(end),
-              (1...28).contains((end - start + 1440) % 1440),
+              (1...WakeWindow.maximumMinutes).contains((end - start + 1440) % 1440),
               let earliest = calendar.nextDate(after: now, matching: DateComponents(hour: start/60, minute: start%60, second: 0), matchingPolicy: .strict),
               let latest = calendar.nextDate(after: earliest, matching: DateComponents(hour: end/60, minute: end%60, second: 0), matchingPolicy: .strict),
-              latest.timeIntervalSince(earliest) <= 28*60, latest.timeIntervalSince(now) < 36*3600 else { return nil }
+              latest.timeIntervalSince(earliest) <= Double(WakeWindow.maximumMinutes*60), latest.timeIntervalSince(now) < 36*3600 else { return nil }
         return (earliest, latest)
     }
 

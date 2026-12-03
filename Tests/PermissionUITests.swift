@@ -5,6 +5,43 @@ final class PermissionUITests: XCTestCase {
     func testBlockedSwitch() throws { try verifyBlocked("Enable window") }
 
     #if targetEnvironment(simulator)
+    func testCrownEditsEitherEndOfOneSavedWindow() {
+        let app = XCUIApplication()
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch
+        row.tap()
+        let first = app.buttons["earliest-handle"]
+        let last = app.buttons["latest-handle"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let originalStart = first.value as? String
+        let originalEnd = last.value as? String
+        XCTAssertNotNil(originalStart)
+        XCTAssertNotNil(originalEnd)
+        first.tap()
+        XCUIDevice.shared.rotateDigitalCrown(delta: -0.2)
+        let changedStart = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", originalStart!), object: first)
+        XCTAssertEqual(XCTWaiter.wait(for: [changedStart], timeout: 4), .completed)
+        XCTAssertEqual(last.value as? String, originalEnd)
+        last.tap()
+        XCUIDevice.shared.rotateDigitalCrown(delta: 0.2)
+        let changedEnd = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", originalEnd!), object: last)
+        XCTAssertEqual(XCTWaiter.wait(for: [changedEnd], timeout: 4), .completed)
+        let savedStart = first.value as? String
+        let savedEnd = last.value as? String
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Wake window dial"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let save = app.buttons["Save window"]
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertEqual(first.value as? String, savedStart)
+        XCTAssertEqual(last.value as? String, savedEnd)
+    }
+
     func testSunrisePrecedesTheWakeWindowControls() {
         let app = XCUIApplication()
         app.launch()

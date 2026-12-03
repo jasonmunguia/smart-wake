@@ -157,9 +157,8 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         }
         do {
             let types: Set<HKObjectType> = [sleep, heartRate]
-            if try await health.statusForAuthorizationRequest(toShare: [], read: types) != .unnecessary {
-                try await health.requestAuthorization(toShare: [], read: types)
-            }
+            // Let HealthKit present any outstanding choices directly from this user action.
+            try await health.requestAuthorization(toShare: [], read: types)
             await checkHealth(afterPermissionChange: true)
             if case .readings = healthConnection { showHealthRecovery = !healthSwitchOn }
             if healthSwitchOn, let object = session, object.state == .running,
@@ -238,7 +237,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             }
             let confirmedAt = UserDefaults.standard.object(forKey: firstNightConfirmationKey) as? Date
             healthConnection = .checked(sleep: !readableSleep.isEmpty, heart: !readableHeart.isEmpty,
-                                        confirmedAt: confirmedAt, now: now)
+                                        confirmedAt: confirmedAt, now: now, bothGrantsKnown: sleepAndHeartGrantsKnown)
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("SmartWakeCheckAccess") {
                 print("Health read check: sleep=\(!readableSleep.isEmpty), heart=\(!readableHeart.isEmpty)"); fflush(stdout)
@@ -337,7 +336,8 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         if let data = try? JSONEncoder().encode(windows) { UserDefaults.standard.set(data, forKey: windowsKey) }
     }
     @discardableResult func saveWindow(_ window: WakeWindow) -> Bool {
-        guard !unreadable, !isOn(window) else { return false }
+        guard !unreadable, !isOn(window), (1...WakeWindow.maximumMinutes).contains(window.minutes),
+              (0..<1440).contains(window.start), (0..<1440).contains(window.end) else { return false }
         if let index = windows.firstIndex(where: { $0.id == window.id }) { windows[index] = window }
         else {
             guard healthConnection.canArm else { return false }
@@ -371,9 +371,13 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         }
     }
     private func arm(_ window: WakeWindow) {
-        guard healthConnection.canArm, !unreadable, session == nil, current?.closed != false,
-              let (early, late) = Trial.bounds(from: window.start, to: window.end, now: Date()) else {
-            notice = "Choose a future window 1–28 minutes wide and finish the last night."
+        guard healthConnection.canArm, !unreadable else { return }
+        guard session == nil, current?.closed != false else {
+            notice = "Finish the active alarm before enabling another."
+            return
+        }
+        guard let (early, late) = Trial.bounds(from: window.start, to: window.end, now: Date()) else {
+            notice = "Choose a future wake window between 1 and 90 minutes."
             return
         }
         if healthConnection == .firstNight {
@@ -381,7 +385,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             diagnostics.append(night)
             save()
             notice = "First night · alarm at " + late.formatted(date: .omitted, time: .shortened)
-            schedule(at: early)
+            schedule(at: Trial.monitoringStart(earliest: early, latest: late))
             return
         }
         let previous = nights.last
@@ -391,7 +395,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         let (block, remaining) = Trial.next(history)
         guard let arm = (reuse ? previous?.arm : remaining.randomElement()) else { return }
         let night = Night(block: block, arm: arm, earliest: early, latest: late,
-                          allowance: Trial.allowance(history, window: Int(late.timeIntervalSince(early)/60)),
+                          allowance: Trial.allowance(history, window: min(Trial.liveMinutes, Int(late.timeIntervalSince(early)/60))),
                           windowID: window.id, armedAt: Date(), batteryStart: battery())
         nights = history + [night]
         save()
@@ -400,7 +404,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             return
         }
         notice = "Window saved. Keep a Clock alarm at your deadline."
-        schedule(at: arm == .fixed ? late.addingTimeInterval(-30) : early)
+        schedule(at: arm == .fixed ? late.addingTimeInterval(-30) : Trial.monitoringStart(earliest: early, latest: late))
     }
     private func schedule(at date: Date) {
         let object = WKExtendedRuntimeSession()
