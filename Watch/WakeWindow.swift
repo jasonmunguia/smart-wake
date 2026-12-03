@@ -13,6 +13,7 @@ struct Home: View {
     private enum Attempt: Equatable { case add, enable(UUID) }
     @State private var rejected: Attempt?
     @State private var travel: CGFloat = 0
+    @State private var accessAttempt: Attempt?
     @State private var accessAlert = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var alarm = Alarm.shared
@@ -142,20 +143,25 @@ struct Home: View {
                      try await Task.sleep(for: .milliseconds(230))
                      withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { travel = 0 }
                      try await Task.sleep(for: .milliseconds(170))
+                     accessAttempt = rejected
                      accessAlert = true
                      rejected = nil
                  } catch { travel = 0 }
              }
-             .alert(alarm.healthConnection == .needsConnection ? "Connect Health first" : "Check Health access", isPresented: $accessAlert) {
-                 Button("OK") {
+             .alert(alarm.healthConnection == .needsConnection ? "Connect Health first" : "Check Health access", isPresented: $accessAlert, presenting: accessAttempt) { attempt in
+                 Button(alarm.healthDataPaused ? "Resume data use" : "OK") {
                      Task { @MainActor in
                          try? await Task.sleep(for: .milliseconds(250))
                          withAnimation(reduceMotion ? nil : .easeInOut) { scroll.scrollTo("health-access", anchor: .center) }
-                         if !alarm.healthDataPaused { await alarm.setHealthDataEnabled(true) }
+                         await alarm.setHealthDataEnabled(true)
+                         if attempt == .add && alarm.healthConnection.canArm { openNewWindow() }
                      }
                  }
-             } message: {
-                 if case .readings = alarm.healthConnection {
+                 if alarm.healthDataPaused { Button("Cancel", role: .cancel) {} }
+             } message: { _ in
+                 if alarm.healthDataPaused {
+                     Text("Use your existing Health permissions again?")
+                 } else if case .readings = alarm.healthConnection {
                      Text("Smart Wake is waiting for readable Sleep and Heart Rate data.")
                  } else {
                      Text("Connect Sleep and Heart Rate before adding or turning on a wake window.")
@@ -179,16 +185,16 @@ struct Home: View {
             Spacer()
             Button {
                 guard alarm.healthConnection.canArm else { reject(.add); return }
-                Task {
-                    await alarm.checkHealth()
-                    if alarm.healthConnection.canArm { editing = WakeWindow(start: 425, end: 450) }
-                    else { reject(.add) }
-                }
+                openNewWindow()
             } label: {
                 if rejected == .add { AccessSwitch(travel: travel) }
                 else { Image(systemName: "plus.circle.fill").font(.title3).frame(minWidth: 42, minHeight: 40) }
             }.buttonStyle(.plain).foregroundStyle(.green).accessibilityLabel("Add window")
         }
+    }
+
+    private func openNewWindow() {
+        editing = WakeWindow(start: 425, end: 450)
     }
 
     private func reject(_ attempt: Attempt) {
@@ -353,62 +359,107 @@ private struct WindowDial: View {
     @State private var crown = 0.0
     @FocusState private var dialFocused: Bool
 
-    // One revolution covers two hours, so a 90-minute selection fills three quarters.
-    private func angle(_ minutes: Int) -> Angle { .degrees(Double(minutes % 120) * 3 - 90) }
+    // Hold the time scale steady during each edit. Pan at either end to allow
+    // arbitrary clock times, including a range that crosses midnight.
+    @State private var span: Int
+    @State private var origin: Int
+    @State private var dragWindow: WakeWindow?
+    @State private var draggingStart = true
+
+    init(window: Binding<WakeWindow>, editable: Bool) {
+        _window = window
+        self.editable = editable
+        let width = window.wrappedValue.minutes
+        let initialSpan = max(120, width * 4)
+        _span = State(initialValue: initialSpan)
+        _origin = State(initialValue: window.wrappedValue.start - (initialSpan - width) / 2)
+    }
+
+    private func startOffset(_ value: WakeWindow) -> Int {
+        (value.start - origin + 2160) % 1440 - 720
+    }
+
+    private func update(_ value: WakeWindow, click: Bool) {
+        guard editable, value != window else { return }
+        let offset = startOffset(value)
+        if offset < 0 { origin = value.start }
+        if offset + value.minutes > span { origin = value.start + value.minutes - span }
+        window = value
+        if click { WKInterfaceDevice.current().play(.click) }
+    }
+
+    private func turn(_ delta: Int, click: Bool) {
+        var next = window
+        next.turn(by: delta, earliest: earliest)
+        update(next, click: click)
+    }
 
     var body: some View {
-        VStack(spacing: 3) {
-            ZStack {
-                Canvas { context, size in
-                    let center = CGPoint(x: size.width/2, y: size.height/2)
-                    let radius = min(center.x, center.y) - 10
-                    func point(_ angle: Angle, _ r: CGFloat) -> CGPoint {
-                        CGPoint(x: center.x + cos(angle.radians)*r, y: center.y + sin(angle.radians)*r)
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                GeometryReader { geometry in
+                    let size = geometry.size
+                    let center = CGPoint(x: size.width/2, y: size.height-3)
+                    let radius = min(center.x-10, center.y-10)
+                    let start = Double(startOffset(window)) / Double(span)
+                    let end = start + Double(window.minutes) / Double(span)
+                    Canvas { context, _ in
+                        func arch(_ lower: Double, _ upper: Double) -> Path {
+                            var path = Path()
+                            path.addArc(center: center, radius: radius,
+                                        startAngle: .degrees(180 + 180*lower),
+                                        endAngle: .degrees(180 + 180*upper), clockwise: false)
+                            return path
+                        }
+                        context.stroke(arch(0, 1), with: .color(.gray.opacity(0.6)),
+                                       style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        context.stroke(arch(start, end), with: .color(.green),
+                                       style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        for active in [false, true] {
+                            let fraction = (active == earliest) ? start : end
+                            let angle = .pi * (1 + fraction)
+                            let pos = CGPoint(x: center.x + radius*cos(angle), y: center.y + radius*sin(angle))
+                            let r: CGFloat = active ? 7 : 6
+                            let handle = Path(ellipseIn: CGRect(x: pos.x-r, y: pos.y-r, width: 2*r, height: 2*r))
+                            context.fill(handle, with: .color(.black))
+                            context.stroke(handle, with: .color(active ? .white : .green), lineWidth: 2.5)
+                        }
                     }
-                    let ring = CGRect(x: center.x-radius, y: center.y-radius, width: 2*radius, height: 2*radius)
-                    context.stroke(Path(ellipseIn: ring), with: .color(.gray.opacity(0.4)), lineWidth: 7)
-                    for tick in stride(from: 0, to: 120, by: 10) {
-                        var mark = Path()
-                        mark.move(to: point(angle(tick), radius-8))
-                        mark.addLine(to: point(angle(tick), radius-11))
-                        context.stroke(mark, with: .color(.secondary), lineWidth: 1)
-                    }
-                    let start = angle(window.start)
-                    var arc = Path()
-                    arc.addArc(center: center, radius: radius, startAngle: start,
-                               endAngle: .degrees(start.degrees + Double(window.minutes)*3), clockwise: false)
-                    context.stroke(arc, with: .color(.green), style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                    for active in [false, true] {
-                        let isStart = active == earliest
-                        let pos = point(angle(isStart ? window.start : window.end), radius)
-                        let r: CGFloat = active ? 7 : 5
-                        let handle = Path(ellipseIn: CGRect(x: pos.x-r, y: pos.y-r, width: 2*r, height: 2*r))
-                        context.fill(handle, with: .color(active ? .white : .green))
-                        context.stroke(handle, with: .color(.black), lineWidth: 1.5)
-                    }
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { event in
+                        guard editable else { return }
+                        func position(_ p: CGPoint) -> Double {
+                            atan2(max(0, center.y-p.y), center.x-p.x) / .pi
+                        }
+                        let touch = position(event.startLocation)
+                        if dragWindow == nil {
+                            dragWindow = window
+                            draggingStart = abs(touch-start) <= abs(touch-end)
+                            select(draggingStart)
+                        }
+                        guard var next = dragWindow else { return }
+                        let delta = Int(((position(event.location)-touch) * Double(span)).rounded())
+                        next.turn(by: delta, earliest: draggingStart)
+                        update(next, click: true)
+                    }.onEnded { _ in dragWindow = nil })
                 }
-                .gesture(SpatialTapGesture().onEnded { tap in
-                    let phase = atan2(tap.location.y - 51, tap.location.x - 51)
-                    // Cosine gives the nearer handle even when the selection crosses twelve.
-                    select(cos(phase - angle(window.start).radians) >= cos(phase - angle(window.end).radians))
-                })
-                VStack(spacing: -2) {
-                    Text(String(window.minutes)).font(.title2.bold()).monospacedDigit()
-                    Text("min").font(.caption2).foregroundStyle(.secondary)
-                }.allowsHitTesting(false)
+                (Text(String(window.minutes)).font(.system(.title, design: .rounded).weight(.semibold))
+                    + Text(" min").font(.headline))
+                    .monospacedDigit().padding(.bottom, 9).allowsHitTesting(false)
             }
-            .frame(width: 102, height: 102)
+            .frame(height: 85)
             .focusable(editable).focused($dialFocused)
             .digitalCrownRotation($crown, from: -1_000_000, through: 1_000_000, by: 1,
                                   sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
             .onChange(of: crown) { old, new in
-                if editable { window.turn(by: Int(new.rounded()) - Int(old.rounded()), earliest: earliest) }
+                turn(Int(new.rounded()) - Int(old.rounded()), click: false)
             }
             .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier("wake-window-arch")
             .accessibilityLabel(earliest ? "Earliest wake time" : "Latest wake time")
             .accessibilityValue(clock(earliest ? window.start : window.end))
             .accessibilityAdjustableAction { direction in
-                if editable { window.turn(by: direction == .increment ? 1 : -1, earliest: earliest) }
+                turn(direction == .increment ? 1 : -1, click: true)
             }
             HStack(spacing: 4) {
                 endpoint("Earliest", start: true)
@@ -427,13 +478,12 @@ private struct WindowDial: View {
     private func endpoint(_ label: String, start: Bool) -> some View {
         let time = clock(start ? window.start : window.end)
         return Button { select(start) } label: {
-            VStack(spacing: 0) {
-                Text(label).font(.caption2)
-                Text(time).font(.footnote.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            VStack(alignment: start ? .leading : .trailing, spacing: 0) {
+                Text(time).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                Text(label).font(.caption2).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 40)
-            .background(earliest == start ? Color.green.opacity(0.18) : Color.gray.opacity(0.16),
-                        in: RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: start ? .leading : .trailing)
+            .padding(.horizontal, 5).contentShape(Rectangle())
         }
         .buttonStyle(.plain).foregroundStyle(earliest == start ? Color.green : .primary)
         .disabled(!editable).accessibilityLabel(label).accessibilityValue(time)

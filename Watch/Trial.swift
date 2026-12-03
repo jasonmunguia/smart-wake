@@ -31,7 +31,7 @@ enum HealthConnection: Equatable {
     case unavailable(String)
 
     static func checked(sleep: Bool, heart: Bool, confirmedAt: Date?, now: Date, bothGrantsKnown: Bool = false) -> Self {
-        if heart && !sleep && bothGrantsKnown { return .firstNight }
+        if bothGrantsKnown && (!heart || !sleep) { return .firstNight }
         if heart, let confirmedAt, (0..<86400).contains(now.timeIntervalSince(confirmedAt)) { return .firstNight }
         return .readings(sleep: sleep, heart: heart)
     }

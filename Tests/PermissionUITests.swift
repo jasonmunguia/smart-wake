@@ -42,6 +42,36 @@ final class PermissionUITests: XCTestCase {
         XCTAssertEqual(last.value as? String, savedEnd)
     }
 
+    func testDragAdjustsTheLatestTimeOnTheArch() {
+        let app = XCUIApplication()
+        let preset = #"[{"id":"A1367D24-F155-43C1-A15D-893E180B8D95","start":570,"end":660}]"#
+        let data = preset.utf8.map { String(format: "%02x", $0) }.joined()
+        app.launchArguments += ["-smartwake.windows.v1", "<" + data + ">"]
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch
+        row.tap()
+        let first = app.buttons["earliest-handle"]
+        let last = app.buttons["latest-handle"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        guard let originalStart = first.value as? String, let originalEnd = last.value as? String else {
+            return XCTFail("Both endpoints should expose their clock times.")
+        }
+        XCTAssertTrue(originalStart.contains("9:30"), originalStart)
+        XCTAssertTrue(originalEnd.contains("11:00"), originalEnd)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Ninety minute wake arch"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let arch = app.descendants(matching: .any)["wake-window-arch"].firstMatch
+        let handle = arch.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.18))
+        handle.tap()
+        XCTAssertEqual(last.value as? String, originalEnd)
+        let earlier = arch.coordinate(withNormalizedOffset: CGVector(dx: 0.57, dy: 0.14))
+        handle.press(forDuration: 0.15, thenDragTo: earlier)
+        XCTAssertEqual(first.value as? String, originalStart)
+        XCTAssertNotEqual(last.value as? String, originalEnd)
+    }
+
     func testSunrisePrecedesTheWakeWindowControls() {
         let app = XCUIApplication()
         app.launch()
@@ -189,15 +219,36 @@ final class PermissionGrantUITests: XCTestCase {
         scrollToAccess()
         expectValue("0")
         XCTAssertTrue(app.staticTexts["Paused in Smart Wake."].exists)
-        toggle.tap()
-        expectValue("1")
-        XCTAssertEqual(app.state, .runningForeground)
-        XCTAssertFalse(review.exists)
-        XCTAssertFalse(app.staticTexts["health-permission-recovery"].exists)
+        let add = app.buttons["Add window"]
+        func scrollToAdd() {
+            for _ in 0..<12 {
+                if add.exists && add.isHittable { return }
+                app.swipeDown()
+            }
+        }
+        scrollToAdd()
+        add.tap()
+        let resume = app.buttons["Resume data use"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5), app.debugDescription)
+        resume.tap()
+        let arch = app.descendants(matching: .any)["wake-window-arch"].firstMatch
+        XCTAssertTrue(arch.waitForExistence(timeout: 8), app.debugDescription)
+        let save = app.buttons["Save window"]
+        XCTAssertTrue(save.exists)
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
+        scrollToAdd()
+        XCTAssertTrue(add.isHittable)
+        add.tap()
+        XCTAssertTrue(arch.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["earliest-handle"].exists && app.buttons["latest-handle"].exists)
         app.terminate()
         app.launch()
         scrollToAccess()
         expectValue("1")
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertFalse(review.exists)
+        XCTAssertFalse(app.staticTexts["health-permission-recovery"].exists)
     }
 }
 #endif

@@ -12,6 +12,7 @@ let dates = Trial.bounds(from: 1435, to: 10, now: now, calendar: cal)!
 check(dates.1.timeIntervalSince(dates.0) == 900, "overnight window")
 check(Trial.bounds(from: 600, to: 600, now: now) == nil, "zero window")
 check(Trial.bounds(from: 600, to: 691, now: now) == nil, "over 90 minutes")
+check(HealthConnection.checked(sleep: false, heart: false, confirmedAt: nil, now: now, bothGrantsKnown: true) == .firstNight, "both confirmed grants allow deadline-only setup on an empty watch")
 let long = Trial.bounds(from: 1410, to: 60, now: now, calendar: cal)!
 check(long.1.timeIntervalSince(long.0) == 5400, "90 minutes across midnight")
 check(long.1.timeIntervalSince(Trial.monitoringStart(earliest: long.0, latest: long.1)) == 1680, "deadline stays inside watch runtime")
