@@ -42,6 +42,10 @@ During the watch alarm session the app reads passive Apple Watch heart-rate samp
 
 Walch and colleagues tested movement and optical heart rate against laboratory sleep recordings. Their [paper](https://doi.org/10.1093/sleep/zsz180) and [reference implementation](https://github.com/ojwalch/sleep_classifiers) give a basis for evaluating candidate signals. Smart Wake's pulse feature and alarm policy have separate validation needs.
 
+## Trained sleep-stage models
+
+Two offline models estimate sleep stage from Apple Watch pulse and elapsed time. The research report includes participant-held-out and separate sleep-lab results, sparse-pulse tests, and downloadable fitted models. The watch alarm still uses the policy described above. [Training and results](research/sleep-staging/README.md)
+
 ## Local verification
 
 From this directory:

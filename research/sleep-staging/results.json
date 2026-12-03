@@ -1,0 +1,713 @@
+{
+  "seed": 20261203,
+  "classes": [
+    "wake",
+    "light",
+    "deep",
+    "REM"
+  ],
+  "train_subjects": [
+    "Bidslab00",
+    "Bidslab01",
+    "Bidslab08",
+    "Bidslab09",
+    "Bidslab10",
+    "Bidslab11",
+    "Bidslab13",
+    "Bidslab15",
+    "Bidslab16",
+    "Bidslab17",
+    "Bidslab19",
+    "Bidslab20",
+    "Bidslab22",
+    "Bidslab30",
+    "Bidslab31",
+    "Bidslab32",
+    "Bidslab34",
+    "Bidslab36",
+    "Bidslab38",
+    "Bidslab39",
+    "Bidslab40",
+    "Bidslab43",
+    "Bidslab44",
+    "Bidslab45",
+    "Bidslab47",
+    "Bidslab49",
+    "Bidslab51",
+    "Bidslab52",
+    "Bidslab53",
+    "Bidslab55",
+    "Bidslab56",
+    "Bidslab60",
+    "Bidslab62",
+    "Bidslab63",
+    "Bidslab65",
+    "Bidslab66",
+    "Bidslab68"
+  ],
+  "test_subjects": [
+    "Bidslab02",
+    "Bidslab06",
+    "Bidslab07",
+    "Bidslab14",
+    "Bidslab18",
+    "Bidslab35",
+    "Bidslab41",
+    "Bidslab42",
+    "Bidslab50",
+    "Bidslab64"
+  ],
+  "train_nights": 196,
+  "train_scored_epochs": 164816,
+  "train_labeled_epochs": 168286,
+  "training_majority": "light",
+  "extra_sparse_training_views": 164612,
+  "bidsleep_native": {
+    "participants": 10,
+    "nights": 57,
+    "labeled_epochs": 47628,
+    "scored_epochs": 46265,
+    "accuracy": 0.6106776180698152,
+    "accuracy_95pct_subject_bootstrap": [
+      0.5772214075838548,
+      0.6495642798874472
+    ],
+    "always_training_majority_accuracy": 0.41657840700313414,
+    "elapsed_time_only_accuracy": 0.4764508807954177,
+    "kappa": 0.423625997176868,
+    "sleep_wake_accuracy": 0.9251053712309522,
+    "per_class": {
+      "wake": {
+        "precision": 0.7020711630377058,
+        "recall": 0.5301784640064167,
+        "f1-score": 0.604135724894322,
+        "support": 4987.0
+      },
+      "light": {
+        "precision": 0.567130101520773,
+        "recall": 0.7217350697867483,
+        "f1-score": 0.6351598173515982,
+        "support": 19273.0
+      },
+      "deep": {
+        "precision": 0.7368347534571867,
+        "recall": 0.5540966386554622,
+        "f1-score": 0.6325319263744829,
+        "support": 9520.0
+      },
+      "REM": {
+        "precision": 0.5940996948118006,
+        "recall": 0.5145374449339207,
+        "f1-score": 0.5514636449480642,
+        "support": 12485.0
+      },
+      "accuracy": 0.6106776180698152,
+      "macro avg": {
+        "precision": 0.6500339282068666,
+        "recall": 0.5801369043456369,
+        "f1-score": 0.6058227783921168,
+        "support": 46265.0
+      },
+      "weighted avg": {
+        "precision": 0.6238739625919517,
+        "recall": 0.6106776180698152,
+        "f1-score": 0.6086888050605641,
+        "support": 46265.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        2644,
+        1432,
+        298,
+        613
+      ],
+      [
+        661,
+        13910,
+        1246,
+        3456
+      ],
+      [
+        263,
+        3662,
+        5275,
+        320
+      ],
+      [
+        198,
+        5523,
+        340,
+        6424
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.14930484771884045
+  },
+  "mixed_bidsleep_native": {
+    "participants": 10,
+    "nights": 57,
+    "labeled_epochs": 47628,
+    "scored_epochs": 46265,
+    "accuracy": 0.613314600670053,
+    "accuracy_95pct_subject_bootstrap": [
+      0.5803260165973225,
+      0.6501655189028842
+    ],
+    "always_training_majority_accuracy": 0.41657840700313414,
+    "elapsed_time_only_accuracy": 0.4764508807954177,
+    "kappa": 0.4284397041517506,
+    "sleep_wake_accuracy": 0.9246514643899276,
+    "per_class": {
+      "wake": {
+        "precision": 0.7006148088746325,
+        "recall": 0.5255664728293563,
+        "f1-score": 0.6005957836846929,
+        "support": 4987.0
+      },
+      "light": {
+        "precision": 0.5716821465428277,
+        "recall": 0.7185700202355627,
+        "f1-score": 0.6367649087314359,
+        "support": 19273.0
+      },
+      "deep": {
+        "precision": 0.7290269604488846,
+        "recall": 0.5595588235294118,
+        "f1-score": 0.6331491056040887,
+        "support": 9520.0
+      },
+      "REM": {
+        "precision": 0.5984352256186317,
+        "recall": 0.5268722466960353,
+        "f1-score": 0.5603782425352473,
+        "support": 12485.0
+      },
+      "accuracy": 0.613314600670053,
+      "macro avg": {
+        "precision": 0.6499397853712441,
+        "recall": 0.5826418908225915,
+        "f1-score": 0.6077220101388661,
+        "support": 46265.0
+      },
+      "weighted avg": {
+        "precision": 0.6251766241759367,
+        "recall": 0.613314600670053,
+        "f1-score": 0.611508550796931,
+        "support": 46265.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        2621,
+        1358,
+        386,
+        622
+      ],
+      [
+        721,
+        13849,
+        1236,
+        3467
+      ],
+      [
+        213,
+        3655,
+        5327,
+        325
+      ],
+      [
+        186,
+        5363,
+        358,
+        6578
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.15087719298245614
+  },
+  "bidsleep_sparse": {
+    "participants": 10,
+    "nights": 57,
+    "labeled_epochs": 47628,
+    "scored_epochs": 46209,
+    "accuracy": 0.4910515267588565,
+    "accuracy_95pct_subject_bootstrap": [
+      0.4641894322440702,
+      0.5139588859180536
+    ],
+    "always_training_majority_accuracy": 0.4163907463913956,
+    "elapsed_time_only_accuracy": 0.4763357787444004,
+    "kappa": 0.21586889539300003,
+    "sleep_wake_accuracy": 0.886320846588327,
+    "per_class": {
+      "wake": {
+        "precision": 0.4748801704242855,
+        "recall": 0.5382293762575453,
+        "f1-score": 0.5045741771196831,
+        "support": 4970.0
+      },
+      "light": {
+        "precision": 0.4752262705964261,
+        "recall": 0.8514110493217608,
+        "f1-score": 0.6099826857557761,
+        "support": 19241.0
+      },
+      "deep": {
+        "precision": 0.5953473132372215,
+        "recall": 0.38192327903310563,
+        "f1-score": 0.46533068698380176,
+        "support": 9515.0
+      },
+      "REM": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 12483.0
+      },
+      "accuracy": 0.4910515267588565,
+      "macro avg": {
+        "precision": 0.3863634385644833,
+        "recall": 0.4428909261531029,
+        "f1-score": 0.39497188746481526,
+        "support": 46209.0
+      },
+      "weighted avg": {
+        "precision": 0.3715447814280053,
+        "recall": 0.4910515267588565,
+        "f1-score": 0.4040778204151266,
+        "support": 46209.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        2675,
+        1882,
+        413,
+        0
+      ],
+      [
+        1452,
+        16382,
+        1407,
+        0
+      ],
+      [
+        948,
+        4933,
+        3634,
+        0
+      ],
+      [
+        558,
+        11275,
+        650,
+        0
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.1431016477140868
+  },
+  "mixed_bidsleep_sparse": {
+    "participants": 10,
+    "nights": 57,
+    "labeled_epochs": 47628,
+    "scored_epochs": 46209,
+    "accuracy": 0.5482698175680062,
+    "accuracy_95pct_subject_bootstrap": [
+      0.5222859751082035,
+      0.573892452423337
+    ],
+    "always_training_majority_accuracy": 0.4163907463913956,
+    "elapsed_time_only_accuracy": 0.4763357787444004,
+    "kappa": 0.3200066537314904,
+    "sleep_wake_accuracy": 0.9136748252504924,
+    "per_class": {
+      "wake": {
+        "precision": 0.6519987604586303,
+        "recall": 0.42334004024144867,
+        "f1-score": 0.5133585458094425,
+        "support": 4970.0
+      },
+      "light": {
+        "precision": 0.5223416187271609,
+        "recall": 0.7503248271919339,
+        "f1-score": 0.6159129692832764,
+        "support": 19241.0
+      },
+      "deep": {
+        "precision": 0.5908553409538826,
+        "recall": 0.4726221755123489,
+        "f1-score": 0.5251664136400794,
+        "support": 9515.0
+      },
+      "REM": {
+        "precision": 0.55574236937403,
+        "recall": 0.34422815028438675,
+        "f1-score": 0.4251298540687608,
+        "support": 12483.0
+      },
+      "accuracy": 0.5482698175680062,
+      "macro avg": {
+        "precision": 0.580234522378426,
+        "recall": 0.49762879830752954,
+        "f1-score": 0.5198919457003898,
+        "support": 46209.0
+      },
+      "weighted avg": {
+        "precision": 0.5594176349083707,
+        "recall": 0.5482698175680062,
+        "f1-score": 0.5346583524590047,
+        "support": 46209.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        2104,
+        1597,
+        820,
+        449
+      ],
+      [
+        733,
+        14437,
+        1538,
+        2533
+      ],
+      [
+        273,
+        4292,
+        4497,
+        453
+      ],
+      [
+        117,
+        7313,
+        756,
+        4297
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.15528781793842034
+  },
+  "sleepaccel_native": {
+    "participants": 31,
+    "nights": 31,
+    "labeled_epochs": 26417,
+    "scored_epochs": 26331,
+    "accuracy": 0.6092058790019369,
+    "accuracy_95pct_subject_bootstrap": [
+      0.5792597434379798,
+      0.6410194077300007
+    ],
+    "always_training_majority_accuracy": 0.5597204815616573,
+    "elapsed_time_only_accuracy": 0.5322623523603357,
+    "kappa": 0.39959443272318385,
+    "sleep_wake_accuracy": 0.9108275416809084,
+    "per_class": {
+      "wake": {
+        "precision": 0.5148777895855473,
+        "recall": 0.4030782029950083,
+        "f1-score": 0.45216985534297716,
+        "support": 2404.0
+      },
+      "light": {
+        "precision": 0.735286730849728,
+        "recall": 0.5959424616637264,
+        "f1-score": 0.6583217779110295,
+        "support": 14738.0
+      },
+      "deep": {
+        "precision": 0.4965753424657534,
+        "recall": 0.6990057246158482,
+        "f1-score": 0.5806532348892504,
+        "support": 3319.0
+      },
+      "REM": {
+        "precision": 0.5067671092951992,
+        "recall": 0.6761499148211244,
+        "f1-score": 0.5793314844548241,
+        "support": 5870.0
+      },
+      "accuracy": 0.6092058790019369,
+      "macro avg": {
+        "precision": 0.5633767430490569,
+        "recall": 0.5935440760239268,
+        "f1-score": 0.5676190881495202,
+        "support": 26331.0
+      },
+      "weighted avg": {
+        "precision": 0.6341300572949603,
+        "recall": 0.6092058790019369,
+        "f1-score": 0.6121008163550382,
+        "support": 26331.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        969,
+        775,
+        154,
+        506
+      ],
+      [
+        663,
+        8783,
+        2101,
+        3191
+      ],
+      [
+        26,
+        807,
+        2320,
+        166
+      ],
+      [
+        224,
+        1580,
+        97,
+        3969
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.06755964838844705
+  },
+  "mixed_sleepaccel_native": {
+    "participants": 31,
+    "nights": 31,
+    "labeled_epochs": 26417,
+    "scored_epochs": 26331,
+    "accuracy": 0.6262200448140974,
+    "accuracy_95pct_subject_bootstrap": [
+      0.5994664412622213,
+      0.6536353484167042
+    ],
+    "always_training_majority_accuracy": 0.5597204815616573,
+    "elapsed_time_only_accuracy": 0.5322623523603357,
+    "kappa": 0.4140691225180657,
+    "sleep_wake_accuracy": 0.9147392806957578,
+    "per_class": {
+      "wake": {
+        "precision": 0.5489833641404805,
+        "recall": 0.3706322795341098,
+        "f1-score": 0.4425130370002483,
+        "support": 2404.0
+      },
+      "light": {
+        "precision": 0.731284046692607,
+        "recall": 0.6376034740127562,
+        "f1-score": 0.6812382195157315,
+        "support": 14738.0
+      },
+      "deep": {
+        "precision": 0.49505163511187605,
+        "recall": 0.6932811087677011,
+        "f1-score": 0.5776327350320071,
+        "support": 3319.0
+      },
+      "REM": {
+        "precision": 0.5409153952843273,
+        "recall": 0.6643952299829642,
+        "f1-score": 0.5963302752293578,
+        "support": 5870.0
+      },
+      "accuracy": 0.6262200448140974,
+      "macro avg": {
+        "precision": 0.5790586103073228,
+        "recall": 0.5914780230743828,
+        "f1-score": 0.5744285666943361,
+        "support": 26331.0
+      },
+      "weighted avg": {
+        "precision": 0.6424241401695597,
+        "recall": 0.6262200448140974,
+        "f1-score": 0.6274547865002852,
+        "support": 26331.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        891,
+        838,
+        156,
+        519
+      ],
+      [
+        576,
+        9397,
+        2091,
+        2674
+      ],
+      [
+        19,
+        882,
+        2301,
+        117
+      ],
+      [
+        137,
+        1733,
+        100,
+        3900
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.06863813229571984
+  },
+  "sleepaccel_sparse": {
+    "participants": 31,
+    "nights": 31,
+    "labeled_epochs": 26417,
+    "scored_epochs": 26300,
+    "accuracy": 0.5339543726235741,
+    "accuracy_95pct_subject_bootstrap": [
+      0.5080241869999247,
+      0.5575063754986997
+    ],
+    "always_training_majority_accuracy": 0.5598479087452471,
+    "elapsed_time_only_accuracy": 0.5322053231939163,
+    "kappa": 0.16141536780138244,
+    "sleep_wake_accuracy": 0.8729657794676806,
+    "per_class": {
+      "wake": {
+        "precision": 0.3345021037868163,
+        "recall": 0.3979974968710889,
+        "f1-score": 0.3634978091064965,
+        "support": 2397.0
+      },
+      "light": {
+        "precision": 0.5907996516571897,
+        "recall": 0.7832790002716653,
+        "f1-score": 0.6735581836764492,
+        "support": 14724.0
+      },
+      "deep": {
+        "precision": 0.3962312197606315,
+        "recall": 0.4693815987933635,
+        "f1-score": 0.4297155481911074,
+        "support": 3315.0
+      },
+      "REM": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 5864.0
+      },
+      "accuracy": 0.5339543726235741,
+      "macro avg": {
+        "precision": 0.33038324380115935,
+        "recall": 0.4126645239840294,
+        "f1-score": 0.3666928852435133,
+        "support": 26300.0
+      },
+      "weighted avg": {
+        "precision": 0.4111879128244849,
+        "recall": 0.5339543726235741,
+        "f1-score": 0.4643833455183966,
+        "support": 26300.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        954,
+        1271,
+        172,
+        0
+      ],
+      [
+        1265,
+        11533,
+        1926,
+        0
+      ],
+      [
+        396,
+        1363,
+        1556,
+        0
+      ],
+      [
+        237,
+        5354,
+        273,
+        0
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.06982224271297577
+  },
+  "mixed_sleepaccel_sparse": {
+    "participants": 31,
+    "nights": 31,
+    "labeled_epochs": 26417,
+    "scored_epochs": 26300,
+    "accuracy": 0.5538783269961978,
+    "accuracy_95pct_subject_bootstrap": [
+      0.5264527946254731,
+      0.5824551740831573
+    ],
+    "always_training_majority_accuracy": 0.5598479087452471,
+    "elapsed_time_only_accuracy": 0.5322053231939163,
+    "kappa": 0.2632757770441406,
+    "sleep_wake_accuracy": 0.9194296577946768,
+    "per_class": {
+      "wake": {
+        "precision": 0.6339113680154143,
+        "recall": 0.27450980392156865,
+        "f1-score": 0.38311499272197963,
+        "support": 2397.0
+      },
+      "light": {
+        "precision": 0.6359550561797753,
+        "recall": 0.6534908992121706,
+        "f1-score": 0.644603738192537,
+        "support": 14724.0
+      },
+      "deep": {
+        "precision": 0.40223944875107664,
+        "recall": 0.563499245852187,
+        "f1-score": 0.46940570423420025,
+        "support": 3315.0
+      },
+      "REM": {
+        "precision": 0.4407798833819242,
+        "recall": 0.41251705320600274,
+        "f1-score": 0.4261804087385483,
+        "support": 5864.0
+      },
+      "accuracy": 0.5538783269961978,
+      "macro avg": {
+        "precision": 0.5282214390820476,
+        "recall": 0.4760042505479823,
+        "f1-score": 0.4808262109718163,
+        "support": 26300.0
+      },
+      "weighted avg": {
+        "precision": 0.5627925781401285,
+        "recall": 0.5538783269961978,
+        "f1-score": 0.5499876009536396,
+        "support": 26300.0
+      }
+    },
+    "confusion_true_rows_predicted_columns": [
+      [
+        658,
+        1068,
+        238,
+        433
+      ],
+      [
+        321,
+        9622,
+        2294,
+        2487
+      ],
+      [
+        22,
+        1276,
+        1868,
+        149
+      ],
+      [
+        37,
+        3164,
+        244,
+        2419
+      ]
+    ],
+    "deep_fraction_among_predicted_light": 0.08433575677461996
+  }
+}
