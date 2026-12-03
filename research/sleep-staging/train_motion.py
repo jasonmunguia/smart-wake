@@ -7,7 +7,7 @@ import joblib
 import numpy as np
 import torch
 from motion_study import META, eligible, initial_split, measures, paired_change, records
-from sequence_model import fit_sequence, infer, sequences
+from sequence_model import fit_sequence, infer, load_temporal, sequences
 from sklearn.metrics import confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
 from threadpoolctl import threadpool_limits
@@ -57,10 +57,15 @@ def train(root, output, device):
         trees[name] = (tree, features)
     joblib.dump({"model": trees["combined_trees"][0], "features": cols, "stages": result["classes"]},
                 output / "motion-pulse-trees.joblib", compress=3)
+    bundled = joblib.load(output / "motion-pulse-trees.joblib")
+    trees["combined_trees"] = (bundled["model"], bundled["features"])
     if choice == "temporal_network":
         net, med, scale, _, _ = fit_sequence(dev, None, cols, SEED, steps, device)
         torch.save({"state": net.state_dict(), "features": cols, "median": torch.tensor(med),
                     "scale": torch.tensor(scale), "stages": result["classes"]}, output/"motion-pulse-tcn.pt")
+        net, saved_cols, med, scale = load_temporal(output/"motion-pulse-tcn.pt")
+        if saved_cols != cols:
+            raise ValueError("Saved network input columns do not match training")
     fine_names = ["wake", "N1", "N2", "N3", "REM"]
     fine_model = classifier().fit(dev.loc[good, cols], dev.stage5[good].astype(int))
     joblib.dump({"model": fine_model, "features": cols, "stages": fine_names},

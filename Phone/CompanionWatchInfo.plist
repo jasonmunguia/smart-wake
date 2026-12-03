@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>Smart Wake</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Estimate sleep stage from wrist movement during a Smart Wake research window. Estimates stay on your watch.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Use sleep stages to time your alarm and check which heart-rate readings are available before the tap. Measurements stay on your watch.</string>
 	<key>WKApplication</key>

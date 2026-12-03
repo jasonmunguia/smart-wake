@@ -11,12 +11,15 @@
 		17E2E42A09F94D3F937C551F /* WatchSettingsNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E8823CC5BF441B69AA8F35D /* WatchSettingsNavigation.swift */; };
 		1EA8A9F1A4AEDDA049F425D6 /* WakeWindow.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0F7ADEBCEB2721EB473CD901 /* WakeWindow.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		40FF223EBF177E91E1BB9EEE /* sunrise-banner.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 542540B777AC19465CAAC168 /* sunrise-banner.jpg */; };
+		EB0909043BB945298FA038D3 /* watch-stage-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = FB0909043BB945298FA038D3 /* watch-stage-v1.json */; };
 		448D9BB91E041A3BC080A74F /* Trial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454159A3CEEFE8CA669D4E52 /* Trial.swift */; };
 		6BAED88DABCFEF00BC71C9CE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		71062F1A68A1D8D751E40B87 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */; };
 		7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7243DDE1FEF728BACF248126 /* WakeWindow.swift */; };
 		BDA1F962394DF18703E11A45 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		C0408D6C2C62B1492C15080F /* Alarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FB624C78B3E57AAF389A80D /* Alarm.swift */; };
+		EB0909043BB945298FA038D2 /* WristObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0909043BB945298FA038D2 /* WristObserver.swift */; };
+		EB0909043BB945298FA038D1 /* MotionStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0909043BB945298FA038D1 /* MotionStage.swift */; };
 		F9D8D7AE20D5AD5CEB92EE7F /* SmartWakePhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98B8CD2BDE14F477F770FEC5 /* SmartWakePhone.swift */; };
 /* End PBXBuildFile section */
 
@@ -57,9 +60,12 @@
 		454159A3CEEFE8CA669D4E52 /* Trial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Trial.swift; sourceTree = "<group>"; };
 		520259447DB40EC710009E67 /* SmartWakeStore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SmartWakeStore.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		542540B777AC19465CAAC168 /* sunrise-banner.jpg */ = {isa = PBXFileReference; includeInIndex = 1; path = "sunrise-banner.jpg"; sourceTree = "<group>"; };
+		FB0909043BB945298FA038D3 /* watch-stage-v1.json */ = {isa = PBXFileReference; includeInIndex = 1; path = "../research/sleep-staging/watch-stage-v1.json"; sourceTree = "<group>"; };
 		6E8823CC5BF441B69AA8F35D /* WatchSettingsNavigation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchSettingsNavigation.swift; path = Tests/WatchSettingsNavigation.swift; sourceTree = "<group>"; };
 		7243DDE1FEF728BACF248126 /* WakeWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeWindow.swift; sourceTree = "<group>"; };
 		8FB624C78B3E57AAF389A80D /* Alarm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Alarm.swift; sourceTree = "<group>"; };
+		FB0909043BB945298FA038D2 /* WristObserver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WristObserver.swift; sourceTree = "<group>"; };
+		FB0909043BB945298FA038D1 /* MotionStage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MotionStage.swift; sourceTree = "<group>"; };
 		98B8CD2BDE14F477F770FEC5 /* SmartWakePhone.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmartWakePhone.swift; sourceTree = "<group>"; };
 		B217E08877D6183376AF66E3 /* PermissionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PermissionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E7243B36A16DEFB7BA647CB7 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
@@ -99,10 +105,13 @@
 			isa = PBXGroup;
 			children = (
 				8FB624C78B3E57AAF389A80D /* Alarm.swift */,
+				FB0909043BB945298FA038D2 /* WristObserver.swift */,
+				FB0909043BB945298FA038D1 /* MotionStage.swift */,
 				454159A3CEEFE8CA669D4E52 /* Trial.swift */,
 				7243DDE1FEF728BACF248126 /* WakeWindow.swift */,
 				336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */,
 				542540B777AC19465CAAC168 /* sunrise-banner.jpg */,
+				FB0909043BB945298FA038D3 /* watch-stage-v1.json */,
 			);
 			name = Watch;
 			path = Watch;
@@ -254,6 +263,7 @@
 			files = (
 				71062F1A68A1D8D751E40B87 /* PrivacyInfo.xcprivacy in Resources */,
 				40FF223EBF177E91E1BB9EEE /* sunrise-banner.jpg in Resources */,
+				EB0909043BB945298FA038D3 /* watch-stage-v1.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -274,6 +284,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				C0408D6C2C62B1492C15080F /* Alarm.swift in Sources */,
+				EB0909043BB945298FA038D2 /* WristObserver.swift in Sources */,
+				EB0909043BB945298FA038D1 /* MotionStage.swift in Sources */,
 				448D9BB91E041A3BC080A74F /* Trial.swift in Sources */,
 				7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */,
 			);

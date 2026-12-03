@@ -56,7 +56,7 @@ The fitted files are [the first pulse model](pulse-model.joblib) and [the mixed-
 
 ## Personal calibration
 
-First record passive pulse arrival times, battery use and predictions silently on a Series 7. Evaluate how often usable signals arrive inside the wake window. Compare a future version that adds wrist motion on the same people and sampling conditions. Personal pulse history can supply a baseline, but confirming a person's true stage requires an independent reference. Morning alertness and minutes of sleep traded away can train a separate wake decision through randomized comparisons with fixed-time and AutoSleep alarms. No personal calibration or alarm-outcome evaluation has been run here.
+First record passive pulse arrival times, battery use and predictions silently on a Series 7. Evaluate how often usable signals arrive inside the wake window. The follow-up study compares adding wrist motion on matched intervals. [Wrist-motion evaluation](MOTION.md) Personal pulse history can supply a baseline, but confirming a person's true stage requires an independent reference. Morning alertness and minutes of sleep traded away can train a separate wake decision through randomized comparisons with fixed-time and AutoSleep alarms. No personal calibration or alarm-outcome evaluation has been run here.
 
 ## Attribution
 

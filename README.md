@@ -44,7 +44,9 @@ Walch and colleagues tested movement and optical heart rate against laboratory s
 
 ## Trained sleep-stage models
 
-Two offline models estimate sleep stage from Apple Watch pulse and elapsed time. The research report includes participant-held-out and separate sleep-lab results, sparse-pulse tests, and downloadable fitted models. The watch alarm still uses the policy described above. [Training and results](research/sleep-staging/README.md)
+The wrist-motion study compares pulse alone, motion alone and both signals on the same scored sleep intervals. A separate compact model runs locally during adaptive wake windows, the first-night deadline window, and daytime tests. It requests accelerometer readings during that session, clears the raw bins after each 30-second interval, and saves stage estimates with their measurement and delivery times. Results shows the latest estimate and the number of complete intervals scored. The estimate uses motion alone when pulse is stale. Sleep & heart access pauses the sampler. Alarm timing follows the trial policy above. [Wrist-motion model and evaluation](research/sleep-staging/MOTION.md) · [Original pulse study](research/sleep-staging/README.md)
+
+For a physical signal check after installing this version, wear and unlock the watch and start the two-minute daytime test. Then open Results and look for **Wrist estimates**. A daytime reading checks sensor delivery. Overnight trials measure availability and battery cost. The label for true sleep stage requires an independent EEG or sleep-lab recording.
 
 ## Local verification
 

@@ -496,6 +496,16 @@ struct Results: View {
                     if let requested = n.soundNotificationRequested {
                         Text(requested ? "Sound notification requested" : "Sound notification unavailable")
                     }
+                    if let expected = n.wristExpectedIntervals, expected > 0 {
+                        Text("Wrist estimates · " + String(n.wristStageReadings?.count ?? 0) + " of " + String(expected))
+                    }
+                    if let issue = n.wristIssue { Text(issue) }
+                    if let last = n.wristStageReadings?.last {
+                        Text("Research estimate · " + last.stage.capitalized)
+                        Text("At " + last.end.formatted(date: .omitted, time: .standard)
+                             + (last.pulseAge == nil ? " · wrist motion" : " · pulse and wrist motion"))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     if let pulse = n.pulseAtAlarm {
                         if let age = pulse.ageSeconds {
                             Text(String(format: "Heart rate at tap · last reading %.0f min ago", age/60))

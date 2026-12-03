@@ -30,16 +30,28 @@ def normalization(frame, columns):
     return med.astype("float32"), scale.astype("float32")
 
 
+def sequence_input(frame, columns, median, scale):
+    raw = frame[columns].to_numpy(dtype=np.float32)
+    measured = np.isfinite(raw)
+    value = np.where(measured, np.clip((raw-median)/scale, -6, 6), 0.)
+    return torch.from_numpy(np.concatenate([value, measured.astype("float32")], axis=1).T.copy())
+
+
+def load_temporal(path):
+    checkpoint = torch.load(path, weights_only=True, map_location="cpu")
+    cols = checkpoint["features"]
+    net = TemporalNet(2 * len(cols))
+    net.load_state_dict(checkpoint["state"])
+    return net.eval(), cols, checkpoint["median"].numpy(), checkpoint["scale"].numpy()
+
+
 def sequences(frame, columns, median, scale):
     packed = []
     for _, group in frame.groupby(["record", "sampling"], sort=False):
-        raw = group[columns].to_numpy(dtype=np.float32)
-        measured = np.isfinite(raw)
-        value = np.where(measured, np.clip((raw-median)/scale, -6, 6), 0.)
-        x = np.concatenate([value, measured.astype("float32")], axis=1).T.copy()
+        x = sequence_input(group, columns, median, scale)
         y = group.stage.fillna(-100).to_numpy(dtype="int64", copy=True)
         y[(group.motion_coverage < .8) | ~(group.age_s <= 300)] = -100
-        packed.append((torch.from_numpy(x), torch.from_numpy(y), group.index.to_numpy()))
+        packed.append((x, torch.from_numpy(y), group.index.to_numpy()))
     return packed
 
 

@@ -79,6 +79,16 @@ struct SleepBand: Equatable, Identifiable {
     }
 }
 
+struct WristStageReading: Codable {
+    let end: Date
+    let delivered: Date
+    let stage: String
+    let score: Double
+    let motionCoverage: Double
+    let pulseAge: Double?
+    let modelVersion: Int
+}
+
 struct Night: Identifiable, Codable {
     var id = UUID()
     let block: Int
@@ -99,6 +109,9 @@ struct Night: Identifiable, Codable {
     var stageError: String?
     var healthWasPaused: Bool?
     var pulseAtAlarm: PulseSnapshot?
+    var wristStageReadings: [WristStageReading]?
+    var wristExpectedIntervals: Int?
+    var wristIssue: String?
     var chimeStarted: Bool?
     var soundNotificationRequested: Bool?
     var diagnostic: String?

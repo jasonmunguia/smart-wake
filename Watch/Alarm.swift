@@ -71,6 +71,11 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     }
     @Published private(set) var healthConnection = HealthConnection.needsConnection
     @Published private(set) var recentSleep: [SleepBand] = []
+    private var wristObserver: WristObserver?
+    private var wristNightID: UUID?
+    private var wristStart: Date?
+    private var wristIssue: String?
+    private var wristReadings: [WristStageReading] = []
     private var pulseQuery: HKAnchoredObjectQuery?
     private var pulseSamples: [UUID: HKQuantitySample] = [:]
     private var pulseQueryReturned = false
@@ -304,7 +309,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         diagnostics.append(test)
         save()
         notice = baseline ? "Record the end level here when you wake. Use your usual alarm." : "Lower your wrist until the alarm."
-        if !baseline { schedule(at: deadline.addingTimeInterval(-30)) }
+        if !baseline { schedule(at: now.addingTimeInterval(2)) }
         #if DEBUG
         if !baseline { print("Daytime test scheduled. Deadline \(deadline.ISO8601Format())."); fflush(stdout) }
         #endif
@@ -376,7 +381,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             diagnostics.append(night)
             save()
             notice = "First night · alarm at " + late.formatted(date: .omitted, time: .shortened)
-            schedule(at: late.addingTimeInterval(-30))
+            schedule(at: early)
             return
         }
         let previous = nights.last
@@ -430,6 +435,29 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         guard !healthDataPaused, pulseQuery == nil else { return }
         let now = Date()
         let pulseStart = now.addingTimeInterval(-5400)
+        if n.arm == .adaptive || n.diagnostic == Night.firstNightName || n.diagnostic?.hasSuffix("-minute test") == true {
+            let observer = WristObserver()
+            wristObserver = observer
+            wristNightID = n.id
+            wristStart = now
+            observer.start(issue: { [weak self, weak observer] issue in
+                guard let self, let observer, self.wristObserver === observer else { return }
+                self.wristIssue = issue
+            }) { [weak self, weak observer] end, coverage, movement, model in
+                guard let self, let observer, self.wristObserver === observer,
+                      self.current?.id == n.id, !self.healthDataPaused, self.current?.fired == nil,
+                      end <= n.latest, Date() <= n.latest else { return }
+                let unit = HKUnit.count().unitDivided(by: .minute())
+                let history = self.pulseSamples.values.map { ($0.endDate, $0.quantity.doubleValue(for: unit)) }
+                let pulse = WristEpoch.pulse(history, ending: end)
+                let forest = pulse.isEmpty ? model.motion : model.fusion
+                let probabilities = forest.probabilities(movement.merging(pulse) { _, recent in recent })
+                guard let winner = probabilities.indices.max(by: { probabilities[$0] < probabilities[$1] }) else { return }
+                self.wristReadings.append(WristStageReading(end: end, delivered: Date(), stage: model.stages[winner],
+                    score: probabilities[winner], motionCoverage: coverage, pulseAge: pulse["age_s"], modelVersion: model.version))
+                if self.wristReadings.count == 10 { self.flushWristReadings() }
+            }
+        }
         observePulse(object, since: n.diagnostic == nil ? max(n.armedAt ?? pulseStart, pulseStart) : pulseStart)
         if n.arm == .adaptive {
             let eligible = n.latest.addingTimeInterval(-Double(n.allowance) * 60)
@@ -439,7 +467,30 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             observeStages(object, since: n.armedAt ?? now)
         }
     }
+    private func flushWristReadings() {
+        guard let id = wristNightID, !wristReadings.isEmpty else { return }
+        let completed = wristReadings
+        wristReadings.removeAll(keepingCapacity: true)
+        update(id) { $0.wristStageReadings = ($0.wristStageReadings ?? []) + completed }
+    }
+
     private func stopHealthSampling() {
+        wristObserver?.stop()
+        wristObserver = nil
+        flushWristReadings()
+        if let id = wristNightID, let start = wristStart {
+            let stop = Date()
+            let issue = wristIssue
+            update(id) { night in
+                let complete = max(0, Int(min(stop, night.latest).timeIntervalSince(start)/30))
+                night.wristExpectedIntervals = (night.wristExpectedIntervals ?? 0) + complete
+                if let issue { night.wristIssue = issue }
+            }
+        }
+        wristStart = nil
+        wristIssue = nil
+        wristNightID = nil
+
         if let query = pulseQuery { health.stop(query); pulseQuery = nil }
         pulseSamples.removeAll()
         pulseQueryReturned = false
