@@ -1,0 +1,104 @@
+{
+  "sparse_pulse": {
+    "scored": 1092,
+    "correct": 544,
+    "accuracy": 0.4981684981684982,
+    "macro_f1": 0.3250405529199465,
+    "confusion_true_rows": [
+      [
+        32,
+        110,
+        4,
+        32
+      ],
+      [
+        4,
+        374,
+        33,
+        51
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        8,
+        297,
+        9,
+        138
+      ]
+    ],
+    "predicted_light": 781,
+    "precision_light": 0.4788732394366197,
+    "deep_among_light": 0.0,
+    "window_labeled_epochs": 1192,
+    "pulse_and_motion": 1091,
+    "motion_only": 1,
+    "nights_scored": 30,
+    "simulated_early_calls": {
+      "nights": 31,
+      "early_calls": 0,
+      "stage_at_first_call": {},
+      "median_minutes_early_when_called": null,
+      "stage_at_deadline_all_nights": {
+        "wake": 6,
+        "unknown": 14,
+        "light": 6,
+        "REM": 5
+      }
+    }
+  },
+  "without_pulse": {
+    "scored": 1092,
+    "correct": 487,
+    "accuracy": 0.445970695970696,
+    "macro_f1": 0.23457951153555825,
+    "confusion_true_rows": [
+      [
+        31,
+        139,
+        1,
+        7
+      ],
+      [
+        4,
+        444,
+        4,
+        10
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        422,
+        12,
+        12
+      ]
+    ],
+    "predicted_light": 1005,
+    "precision_light": 0.4417910447761194,
+    "deep_among_light": 0.0,
+    "window_labeled_epochs": 1192,
+    "pulse_and_motion": 0,
+    "motion_only": 1092,
+    "nights_scored": 30,
+    "simulated_early_calls": {
+      "nights": 31,
+      "early_calls": 0,
+      "stage_at_first_call": {},
+      "median_minutes_early_when_called": null,
+      "stage_at_deadline_all_nights": {
+        "wake": 6,
+        "unknown": 14,
+        "light": 6,
+        "REM": 5
+      }
+    }
+  }
+}

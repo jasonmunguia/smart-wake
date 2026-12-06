@@ -172,4 +172,14 @@ check(!HealthConnection.checked(sleep: false, heart: true, confirmedAt: now.addi
 let setupNight = Night.firstNight(window: presets[0], earliest: now, latest: now.addingTimeInterval(600), armedAt: now, battery: nil)
 check(setupNight.windowID == presets[0].id && setupNight.diagnostic == Night.firstNightName && setupNight.block == -1, "first night is attached to the selected window outside the trial")
 check(Trigger.decide(setupNight, at: now.addingTimeInterval(599), core: true) == nil && Trigger.decide(setupNight, at: setupNight.latest, core: false) == .deadline, "first night alerts exactly at the deadline without sleep-stage input")
+let scoreBands = [band(0, 60, "Awake"), band(60, 10860, "Core"), band(10860, 12060, "Awake"),
+                  band(12060, 22860, "REM"), band(22860, 23500, "Awake")]
+let report = SleepScore(episode: scoreBands, goalMinutes: 480)
+check(report?.durationPoints == 53 && report?.continuityPoints == 28 && report?.total == 81, "six hours of eight, 20 minutes awake")
+check(report?.awakeSeconds == 1200, "ignore awake time before onset and after last sleep")
+check(SleepScore(episode: scoreBands, goalMinutes: 360)?.total == 98, "personal sleep goal updates only duration")
+check(SleepScore(episode: [band(0, 7200, "Deep")], goalMinutes: 480) == nil, "short recording has no score")
+check(SleepScore(episode: [band(0, 7200, "Core"), band(10800, 18000, "Deep")], goalMinutes: 480) == nil, "missing observations cannot earn continuity points")
+check(SleepScore(episode: [], goalMinutes: 480) == nil, "empty episode never gets a score")
+check(SleepScore(episode: [band(0, 36000, "Core")], goalMinutes: 480)?.total == 100, "duration caps at goal")
 print("Passed " + String(count) + " checks.")

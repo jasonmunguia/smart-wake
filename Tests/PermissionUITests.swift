@@ -5,8 +5,17 @@ final class PermissionUITests: XCTestCase {
     func testBlockedSwitch() throws { try verifyBlocked("Enable window") }
 
     #if targetEnvironment(simulator)
-    func testCrownEditsEitherEndOfOneSavedWindow() {
+    private func windowApp(start: Int = 425, end: Int = 450) -> XCUIApplication {
         let app = XCUIApplication()
+        let preset = #"[{"id":"A1367D24-F155-43C1-A15D-893E180B8D95","start":\#(start),"end":\#(end)}]"#
+        let data = preset.utf8.map { String(format: "%02x", $0) }.joined()
+        app.launchArguments += ["-smartwake.windows.v1", "<" + data + ">",
+                                "-wakewindow.trial.v1", "<5b5d>", "-smartwake.measurements.v1", "<5b5d>"]
+        return app
+    }
+
+    func testCrownEditsEitherEndOfOneSavedWindow() {
+        let app = windowApp()
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch
         row.tap()
@@ -42,11 +51,33 @@ final class PermissionUITests: XCTestCase {
         XCTAssertEqual(last.value as? String, savedEnd)
     }
 
+    func testTouchEachArcHandleThenTurnCrown() {
+        let app = windowApp()
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch
+        row.tap()
+        let arch = app.descendants(matching: .any)["wake-window-arch"].firstMatch
+        let start = app.buttons["earliest-handle"], end = app.buttons["latest-handle"]
+        XCTAssertTrue(arch.waitForExistence(timeout: 5))
+        func turn(_ right: Bool) {
+            let selected = right ? end : start, other = right ? start : end
+            guard let before = selected.value as? String, let otherTime = other.value as? String else {
+                return XCTFail("Missing editable time")
+            }
+            arch.coordinate(withNormalizedOffset: CGVector(dx: right ? 0.65 : 0.35, dy: 0.17)).tap()
+            XCTAssertEqual(selected.value as? String, before)
+            XCTAssertEqual(arch.label, right ? "Latest wake time" : "Earliest wake time")
+            XCUIDevice.shared.rotateDigitalCrown(delta: right ? -0.12 : 0.12)
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: selected)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 4), .completed)
+            XCTAssertEqual(other.value as? String, otherTime)
+        }
+        turn(true)
+        turn(false)
+    }
+
     func testDragAdjustsTheLatestTimeOnTheArch() {
-        let app = XCUIApplication()
-        let preset = #"[{"id":"A1367D24-F155-43C1-A15D-893E180B8D95","start":570,"end":660}]"#
-        let data = preset.utf8.map { String(format: "%02x", $0) }.joined()
-        app.launchArguments += ["-smartwake.windows.v1", "<" + data + ">"]
+        let app = windowApp(start: 570, end: 660)
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch
         row.tap()
@@ -72,8 +103,100 @@ final class PermissionUITests: XCTestCase {
         XCTAssertNotEqual(last.value as? String, originalEnd)
     }
 
-    func testSunrisePrecedesTheWakeWindowControls() {
+    func testResultsStagesAndScoreBreakdown() {
         let app = XCUIApplication()
+        app.launchArguments = ["SmartWakeResultsFixture"]
+        app.launch()
+        let open = app.buttons["open-results"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
+        open.tap()
+        let details = app.buttons["sleep-score-details"].firstMatch
+        func reveal(_ item: XCUIElement) {
+            for _ in 0..<8 {
+                if item.exists && item.isHittable { return }
+                app.swipeUp()
+            }
+        }
+        let graph = XCTAttachment(screenshot: app.screenshot())
+        graph.name = "Results stage timeline"; graph.lifetime = .keepAlways; add(graph)
+        reveal(details)
+        XCTAssertTrue(details.label.contains("61/100"), details.debugDescription)
+        details.tap()
+        let duration = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "32 / 70")).firstMatch
+        XCTAssertTrue(duration.waitForExistence(timeout: 5), app.debugDescription)
+        let shorter = app.buttons["Shorter sleep goal"].firstMatch
+        reveal(shorter)
+        XCTAssertTrue(shorter.isHittable, app.debugDescription)
+        shorter.tap()
+        let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "33 / 70")).firstMatch
+        XCTAssertTrue(updated.exists, app.debugDescription)
+        app.buttons["Longer sleep goal"].firstMatch.tap()
+        app.terminate()
+        app.launch()
+        open.tap()
+        let rem = app.buttons["stage-REM"].firstMatch
+        reveal(rem)
+        rem.tap()
+        let explanation = app.staticTexts["stage-explanation"]
+        reveal(explanation)
+        XCTAssertTrue(explanation.label.contains("rapid eye movement"), explanation.debugDescription)
+    }
+
+    func testExampleNeverDisplaysAPersonalScore() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["open-results"].firstMatch.tap()
+        let sample = app.staticTexts["Sample night"].firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
+        let details = app.buttons["sleep-score-details"].firstMatch
+        for _ in 0..<6 {
+            if details.exists && details.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(details.exists)
+        XCTAssertFalse(details.label.contains("/100"))
+    }
+
+    func testArmedWindowMustBeSwitchedOffBeforeEditing() {
+        let app = XCUIApplication()
+        let id = "217376E0-3473-450B-8810-577EE93F083F"
+        let stamp = Int(Date().timeIntervalSinceReferenceDate)
+        func data(_ json: String) -> String {
+            "<" + json.utf8.map { String(format: "%02x", $0) }.joined() + ">"
+        }
+        app.launchArguments += [
+            "-smartwake.windows.v1", data(#"[{"id":"\#(id)","start":600,"end":625}]"#),
+            "-wakewindow.trial.v1", data(#"[{"id":"0265E192-ACF9-4F67-B17D-68CE7DC78114","windowID":"\#(id)","block":0,"arm":"Fixed","earliest":\#(stamp+3600),"latest":\#(stamp+5100),"allowance":0,"closed":false}]"#),
+            "-smartwake.measurements.v1", data("[]")
+        ]
+        app.launch()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch.tap()
+        let start = app.buttons["earliest-handle"], end = app.buttons["latest-handle"]
+        XCTAssertFalse(start.isEnabled)
+        XCTAssertFalse(end.isEnabled)
+        app.buttons["Turn off to edit"].tap()
+        let save = app.buttons["Save window"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.isEnabled && end.isEnabled)
+        save.tap()
+        XCTAssertTrue(app.buttons["Add window"].waitForExistence(timeout: 5))
+    }
+
+    func testDeleteFromWindowOptions() {
+        let app = windowApp()
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch
+        row.tap()
+        app.buttons["Window options"].tap()
+        let remove = app.buttons["Delete window"]
+        if !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        XCTAssertTrue(app.buttons["Add window"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(row.exists)
+    }
+
+    func testSunrisePrecedesTheWakeWindowControls() {
+        let app = windowApp()
         app.launch()
         let title = app.staticTexts["smart-wake-banner"]
         let add = app.buttons["Add window"]

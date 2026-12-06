@@ -95,6 +95,37 @@ struct SleepBand: Equatable, Identifiable {
     }
 }
 
+/// A personal goal and continuity summary of one reconciled Apple Watch sleep episode.
+struct SleepScore {
+    static let defaultGoalMinutes = 480
+    let asleepSeconds: Double
+    let awakeSeconds: Double
+    let durationPoints: Int
+    let continuityPoints: Int
+    var total: Int { durationPoints + continuityPoints }
+
+    init?(episode: [SleepBand], goalMinutes: Int) {
+        // Score only the recorded interval from first to last staged sleep. Awake
+        // before sleep onset or after the final awakening is outside the episode.
+        let stages: Set<String> = ["Core", "REM", "Deep"]
+        guard goalMinutes > 0, let first = episode.firstIndex(where: { stages.contains($0.stage) }),
+              let last = episode.lastIndex(where: { stages.contains($0.stage) }) else { return nil }
+        let span = episode[last].end.timeIntervalSince(episode[first].start)
+        var asleep = 0.0, awake = 0.0
+        for band in episode[first...last] {
+            let seconds = band.end.timeIntervalSince(band.start)
+            if stages.contains(band.stage) { asleep += seconds }
+            if band.stage == "Awake" { awake += seconds }
+        }
+        let recorded = asleep + awake
+        guard span >= 3 * 3600, recorded >= 0.9 * span else { return nil }
+        asleepSeconds = asleep
+        awakeSeconds = awake
+        durationPoints = Int((70 * min(1, asleep / (Double(goalMinutes) * 60))).rounded())
+        continuityPoints = Int((30 * asleep / recorded).rounded())
+    }
+}
+
 struct WristStageReading: Codable {
     let end: Date
     let delivered: Date

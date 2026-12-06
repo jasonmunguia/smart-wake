@@ -47,6 +47,20 @@ The rule made zero early calls across the 88 distinct evaluation nights at eithe
 
 [All counts, confusion matrices, selection curves and checks](motion-results.json) · [Watch model](watch-stage-v1.json) · [Five-stage model](five-stage-trees.joblib) · [Four-stage fitted weights](motion-pulse-tcn.pt)
 
+### When wrist movement is the only live signal
+
+We replayed the final 20-minute windows of the same 31 held-out SleepAccel recordings twice. The first run used the published sparse-pulse condition. In the second, every pulse reading was treated as unavailable. Both runs used the deployed model, the same stage labels and the same 1,092 intervals with adequate motion coverage. The evaluation checks that the refitted export matches the shipped weights byte for byte and that the sparse-pulse confusion matrix matches the original study.
+
+| Input at the watch | Four-stage accuracy | Macro F1 | Early calls |
+| --- | --- | --- | --- |
+| Sparse pulse and movement | 544/1,092 (49.8%) | 0.325 | 0/31 nights |
+| Movement alone | 487/1,092 (44.6%) | 0.235 | 0/31 nights |
+| Always predict Light | 462/1,092 (42.3%) | — | — |
+
+Withholding pulse cost 5.2 percentage points on this replay. Actual gaps can coincide with a particular stage or wrist position, so a wearer’s percentage of fresh pulse readings alone cannot predict their accuracy. Prioritize validating prediction timing and pulse availability on-wrist, then evaluate candidate motion features and confidence thresholds against held-out EEG nights. Morning ratings evaluate the wake-up experience. [Full stress-test results](pulse-outage-results.json)
+
+Reproduce with the prepared study data and pinned Python environment by running `python pulse_outage.py /path/to/data`.
+
 ## Verification record
 
 Two complete CPU fits from the prepared source data reproduced the metrics, fitted tree artifacts, neural-network parameters and exported watch weights. Replaying the first 20 minutes of a public SleepAccel recording through the unlabeled CSV interface matched the whole-night evaluation on all 40 stage calls and their scores within numerical tolerance. Nine Python tests, 86 Swift trial checks and eight Python-to-Swift feature and prediction comparisons passed. The watch simulator and iPhone companion builds embedded the same final watch model (SHA-256 `d351f720b2cbaf6022234f590faeae93961985a3a633285d6496546f4f90f813`). Installation of this model on a physical Series 7, overnight data delivery, battery consumption, and benefit versus a fixed alarm or AutoSleep require field testing.

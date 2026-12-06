@@ -1,6 +1,6 @@
 # Smart Wake
 
-A standalone, local-only Apple Watch experiment for one person. Choose an earliest and latest wake time, 1–90 minutes apart. Tap **+** to create a window or tap a saved window’s time to edit it. Drag either handle on the [green arch](docs/wake-window-dial.png), or tap its time and turn the Digital Crown in one-minute steps. Dragging gives a light wrist click when the time changes. For longer windows, Smart Wake monitors the final 28 minutes so the deadline and alert fit within Apple’s 30-minute smart-alarm session. The app assigns one night at a time. Alarm sessions run only when you arm a window or start a daytime test. [Apple’s runtime limits](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
+A standalone, local-only Apple Watch experiment for one person. Choose an earliest and latest wake time, 1–90 minutes apart. Tap **+** to create a window or tap a saved window’s time to edit it. Drag either handle on the [green arch](docs/wake-window-dial.png), or tap its time and turn the Digital Crown in one-minute steps. Touching either handle selects it. The editor requests a wrist click on selection and when the time changes by touch or Crown. For a running alarm, choose **Turn off to edit** first. For longer windows, Smart Wake monitors the final 28 minutes so the deadline and alert fit within Apple’s 30-minute smart-alarm session. The app assigns one night at a time. Alarm sessions run only when you arm a window or start a daytime test. [Apple’s runtime limits](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
 
 ## First test on your watch
 
@@ -21,6 +21,14 @@ Only qualifying, timely Apple Watch stages can trigger an early alarm. The 30-da
 Wake windows appear first. The Results row below them previews the entire episode in a sleep-stage strip. When no stages are available, the chart displays a labeled sample night. Tap it for the full chart. Before your first trial night, the app can display an earlier watch-recorded episode. Alarm markers appear only for recorded alarm times.
 
 Turn on **Alarm sound** and tap **Allow alarm sound** to grant notification permission. At the alarm the app requests the standard watchOS notification sound alongside the repeating wrist alert. Use **Preview alert** to try it. Silent Mode, Focus and notification settings affect audible delivery. An armed Smart Wake alarm runs on the watch independently of the iPhone and Mac.
+
+## Sleep results
+
+Tap **Results** for your latest staged sleep episode from Apple Watch, even when your last Smart Wake trial was earlier. The four labeled tracks show when you were Awake, in REM, Core, or Deep. Tap a stage to highlight its intervals and see its duration and meaning. Gaps have no clear stage. The compact home preview uses the same timeline. Alarm history and comparisons are one tap below it.
+
+**Smart Wake score** is a personal 0–100 summary. Duration earns up to 70 points using recorded sleep divided by your chosen sleep goal (initially 8 hours). Continuity earns up to 30 points using the fraction of recorded time asleep from the first sleep interval to the last. Each component rounds to the nearest whole point. Open the score to see the breakdown and adjust your goal. It is independent of the alarm and the experimental model. A score requires at least 3 hours from first to last staged sleep and at least 90% known coverage inside that interval. Sample nights and partial trial charts never receive a personal score. This formula describes the recorded episode and has no clinical validation.
+
+[Results screenshot using simulated sleep data](docs/results-simulator-example.png) · [App Store readiness and submission checklist](docs/app-store-readiness.md)
 
 ## Each evening
 
