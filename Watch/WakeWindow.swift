@@ -906,6 +906,14 @@ struct StageChart: View {
             }
             let asleep = labels.dropLast().reduce(0.0) { $0 + (totals[$1] ?? 0) }
             VStack(alignment: .leading, spacing: compact ? 0 : 6) {
+                if compact {
+                    StageTracePlot(bands: bands, wake: wake, domain: lower...upper, compact: true, selected: nil)
+                        .frame(height: previewHeight).accessibilityHidden(true)
+                } else {
+                    DetailedStageTimeline(bands: bands, wake: wake, domain: lower...upper,
+                                          selected: selected, isExample: isExample)
+                        .id(DateInterval(start: lower, end: upper))
+                }
                 if !compact && !isAlarmExcerpt {
                     let score = isExample ? nil : SleepScore(episode: bands, goalMinutes: goal)
                     HStack(alignment: .center) {
@@ -929,14 +937,6 @@ struct StageChart: View {
                     if score == nil && !isExample {
                         Text("Score needs 3 hours and 90% stage coverage.").font(.caption2).foregroundStyle(.secondary)
                     }
-                }
-                if compact {
-                    StageTracePlot(bands: bands, wake: wake, domain: lower...upper, compact: true, selected: nil)
-                        .frame(height: previewHeight).accessibilityHidden(true)
-                } else {
-                    DetailedStageTimeline(bands: bands, wake: wake, domain: lower...upper,
-                                          selected: selected, isExample: isExample)
-                        .id(DateInterval(start: lower, end: upper))
                 }
                 if !compact {
                     if let wake {
@@ -1098,7 +1098,9 @@ private struct DetailedStageTimeline: View {
     let isExample: Bool
     @State private var zoomed = false
     @State private var page: Int? = 0
-    @ScaledMetric(relativeTo: .caption2) private var plotHeight: CGFloat = 98
+    @ScaledMetric(relativeTo: .caption2) private var scaledPlotHeight: CGFloat = 98
+    // Keep all four lanes in view above the score on the smaller Series 7.
+    private var plotHeight: CGFloat { min(scaledPlotHeight, 112) }
 
     private var duration: TimeInterval { domain.upperBound.timeIntervalSince(domain.lowerBound) }
     private var pageLength: TimeInterval { min(3600, duration / 2) }
@@ -1124,7 +1126,7 @@ private struct DetailedStageTimeline: View {
                 .scrollPosition(id: $page)
                 .accessibilityIdentifier("stage-scroll")
             } else {
-                plot(domain)
+                plot(domain).accessibilityIdentifier("stage-overview")
             }
             let index = min(max(page ?? 0, 0), pageCount - 1)
             let visible = zoomed ? range(at: index) : domain

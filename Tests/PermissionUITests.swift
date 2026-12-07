@@ -403,6 +403,12 @@ final class PermissionUITests: XCTestCase {
         open.tap()
         let details = app.buttons["sleep-score-details"].firstMatch
         XCTAssertTrue(details.waitForExistence(timeout: 8))
+        let overview = app.descendants(matching: .any)["stage-overview"].firstMatch
+        XCTAssertTrue(overview.exists, app.debugDescription)
+        // Deep is at 3.85 / 4.7 of plot height. Leave room for its full label on entry.
+        XCTAssertLessThan(overview.frame.minY + 0.9 * overview.frame.height, app.frame.maxY - 2)
+        let firstLook = XCTAttachment(screenshot: app.screenshot())
+        firstLook.name = "Results on opening"; firstLook.lifetime = .keepAlways; add(firstLook)
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.76))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.52))
         start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)

@@ -4,6 +4,7 @@ import SwiftUI
 struct Results: View {
     @ObservedObject private var alarm = Alarm.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var scale = ResultsPeriod.day
     @State private var date: Date
     @State private var choosingScale = false
@@ -42,13 +43,24 @@ struct Results: View {
                 HStack(spacing: 0) {
                     arrow(-1)
                     Button { choosingScale = true } label: {
-                        VStack(spacing: 1) {
-                            HStack(spacing: 3) {
-                                Text(scale.rawValue)
-                                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
-                            }.font(.caption2).foregroundStyle(.mint)
-                            Text(periodTitle).font(.footnote.bold()).multilineTextAlignment(.center)
-                                .lineLimit(2).minimumScaleFactor(0.8)
+                        Group {
+                            if scale == .day && typeSize.isAccessibilitySize {
+                                HStack(spacing: 3) {
+                                    Text(selection.interval.start.formatted(.dateTime.month(.abbreviated).day()))
+                                        .font(.footnote.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.mint)
+                                }
+                            } else {
+                                VStack(spacing: 1) {
+                                    HStack(spacing: 3) {
+                                        Text(scale.rawValue)
+                                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                                    }.font(.caption2).foregroundStyle(.mint)
+                                    Text(periodTitle).font(.footnote.bold()).multilineTextAlignment(.center)
+                                        .lineLimit(2).minimumScaleFactor(0.8)
+                                }
+                            }
                         }.frame(maxWidth: .infinity, minHeight: 39)
                     }.accessibilityLabel(scale.rawValue + ", " + periodTitle).accessibilityIdentifier("history-period")
                         .accessibilityHint("Choose Day, Week, Month, or Year")
