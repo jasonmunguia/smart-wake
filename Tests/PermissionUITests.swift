@@ -347,6 +347,52 @@ final class PermissionUITests: XCTestCase {
         snapshot.name = "Wake-window comparison"; snapshot.lifetime = .keepAlways; add(snapshot)
     }
 
+    func testDetailTimelineFitsAndSwipesThroughTheNight() {
+        let app = XCUIApplication()
+        app.launchArguments = ["SmartWakeResultsFixture", "SmartWakePeakFixture"]
+        app.launch()
+        let open = app.buttons["open-results"].firstMatch
+        reveal(open, in: app)
+        open.tap()
+        let zoom = app.buttons["stage-zoom"]
+        reveal(zoom, in: app)
+        XCTAssertTrue(zoom.isHittable)
+        let range = app.descendants(matching: .any)["stage-range"].firstMatch
+        let fullNight = range.label
+        XCTAssertFalse(fullNight.isEmpty)
+        let overview = XCTAttachment(screenshot: app.screenshot())
+        overview.name = "Full night with brief awake peak"; overview.lifetime = .keepAlways; add(overview)
+
+        zoom.tap()
+        let graph = app.scrollViews["stage-scroll"].firstMatch
+        XCTAssertTrue(graph.waitForExistence(timeout: 3), app.debugDescription)
+        let firstHour = range.label
+        XCTAssertNotEqual(firstHour, fullNight)
+        let earlier = app.buttons["stage-earlier"]
+        let later = app.buttons["stage-later"]
+        XCTAssertFalse(earlier.isEnabled)
+        let start = graph.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.62))
+        let end = graph.coordinate(withNormalizedOffset: CGVector(dx: 0.21, dy: 0.62))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        let changed = NSPredicate(format: "label != %@", firstHour)
+        let moved = XCTNSPredicateExpectation(predicate: changed, object: range)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed, app.debugDescription)
+        XCTAssertTrue(earlier.isEnabled)
+        for _ in 0..<4 where later.isEnabled { later.tap() }
+        XCTAssertFalse(later.isEnabled)
+        let lastHour = range.label
+        let detail = XCTAttachment(screenshot: app.screenshot())
+        detail.name = "Last interval with awake peak and gap"; detail.lifetime = .keepAlways; add(detail)
+        earlier.tap()
+        XCTAssertNotEqual(lastHour, range.label)
+        zoom.tap()
+        XCTAssertEqual(range.label, fullNight)
+        XCTAssertFalse(graph.exists)
+        let gap = app.staticTexts["Blank spans have no clear stage reading."]
+        reveal(gap, in: app)
+        XCTAssertTrue(gap.isHittable)
+    }
+
     func testResultsStagesAndScoreBreakdown() {
         let app = XCUIApplication()
         app.launchArguments = ["SmartWakeResultsFixture"]

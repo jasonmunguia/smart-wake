@@ -772,7 +772,13 @@ struct ExampleSleepChart: View {
         return offsets.flatMap { offset -> [SleepBand] in
             let end = Calendar.current.date(byAdding: .day, value: offset, to: today)!
             let delta = end.timeIntervalSince(stages.last!.end)
-            return stages.map { SleepBand(start: $0.start.addingTimeInterval(delta), end: $0.end.addingTimeInterval(delta), stage: $0.stage) }
+            return stages.map {
+                // A brief peak followed by a gap in the narrow-screen regression fixture.
+                let finish = args.contains("SmartWakePeakFixture") && $0.stage == "Awake"
+                    ? $0.start.addingTimeInterval(20) : $0.end
+                return SleepBand(start: $0.start.addingTimeInterval(delta),
+                                 end: finish.addingTimeInterval(delta), stage: $0.stage)
+            }
         }
     }()
     #endif
@@ -891,56 +897,6 @@ struct StageChart: View {
         "Awake marks periods your watch estimated you were awake."
     ]
 
-    // Keep transitions centered on the actual boundary. Each shoulder uses at
-    // most one third of either neighbor so even a short stage retains a plateau.
-    private func roundedTrace(_ proxy: ChartProxy) -> some View {
-        GeometryReader { geometry in
-            if let frame = proxy.plotFrame {
-                let plot = geometry[frame]
-                Canvas { context, _ in
-                    struct Strip {
-                        let band: SleepBand
-                        let x0, x1, y: CGFloat
-                        let color: Color
-                        var width: CGFloat { x1 - x0 }
-                    }
-                    let strips: [Strip] = bands.compactMap { band in
-                        guard let i = labels.firstIndex(of: band.stage),
-                              let x0 = proxy.position(forX: band.start), let x1 = proxy.position(forX: band.end),
-                              let y = proxy.position(forY: i) else { return nil }
-                        return Strip(band: band, x0: x0, x1: x1, y: y, color: colors[i])
-                    }
-                    func shoulder(_ left: Strip, _ right: Strip) -> CGFloat {
-                        guard left.band.end == right.band.start else { return 0 }
-                        return min(compact ? 3 : 8, min(left.width, right.width) / 3)
-                    }
-                    for (index, strip) in strips.enumerated() {
-                        let previous = index > 0 ? strips[index - 1] : strip
-                        let next = index + 1 < strips.count ? strips[index + 1] : strip
-                        let lead = shoulder(previous, strip)
-                        let trail = shoulder(strip, next)
-                        var path = Path()
-                        path.move(to: CGPoint(x: strip.x0, y: lead > 0 ? (previous.y + strip.y) / 2 : strip.y))
-                        if lead > 0 {
-                            path.addQuadCurve(to: CGPoint(x: strip.x0 + lead, y: strip.y),
-                                              control: CGPoint(x: strip.x0 + lead / 2, y: strip.y))
-                        }
-                        path.addLine(to: CGPoint(x: strip.x1 - trail, y: strip.y))
-                        if trail > 0 {
-                            path.addQuadCurve(to: CGPoint(x: strip.x1, y: (strip.y + next.y) / 2),
-                                              control: CGPoint(x: strip.x1 - trail / 2, y: strip.y))
-                        }
-                        let color = strip.color.opacity(selected == nil || selected == strip.band.stage ? 1 : 0.25)
-                        context.stroke(path, with: .color(color),
-                                       style: StrokeStyle(lineWidth: compact ? 2 : 4, lineCap: .butt, lineJoin: .round))
-                    }
-                }
-                .frame(width: plot.width, height: plot.height)
-                .position(x: plot.midX, y: plot.midY)
-            }
-        }.accessibilityHidden(true).allowsHitTesting(false)
-    }
-
     var body: some View {
         if let first = bands.first, let last = bands.last {
             let lower = min(first.start, wake ?? first.start)
@@ -974,37 +930,15 @@ struct StageChart: View {
                         Text("Score needs 3 hours and 90% stage coverage.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                Chart {
-                    // Native chart marks expose the exact intervals to VoiceOver.
-                    ForEach(bands) { band in
-                        if let i = labels.firstIndex(of: band.stage) {
-                            RuleMark(xStart: .value("Start", band.start), xEnd: .value("End", band.end),
-                                     y: .value("Stage", i))
-                                .foregroundStyle(Color.clear)
-                                .accessibilityLabel(band.stage)
-                        }
-                    }
-                    if let wake {
-                        RuleMark(x: .value("Alarm", wake)).foregroundStyle(.primary)
-                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
-                    }
+                if compact {
+                    StageTracePlot(bands: bands, wake: wake, domain: lower...upper, compact: true, selected: nil)
+                        .frame(height: previewHeight).accessibilityHidden(true)
+                } else {
+                    DetailedStageTimeline(bands: bands, wake: wake, domain: lower...upper,
+                                          selected: selected, isExample: isExample)
+                        .id(DateInterval(start: lower, end: upper))
                 }
-                .chartYScale(domain: -0.6...3.6)
-                .chartXScale(domain: lower...upper)
-                .chartYAxis {
-                    AxisMarks(position: .leading, values: compact ? [0, 3] : [0, 1, 2, 3]) { mark in
-                        AxisGridLine().foregroundStyle(Color.secondary.opacity(0.22))
-                        if let i = mark.as(Int.self) { AxisValueLabel { Text(labels[i]).font(.caption2) } }
-                    }
-                }
-                .chartXAxis(.hidden)
-                .chartBackground { proxy in roundedTrace(proxy) }
-                .frame(height: compact ? previewHeight : 92).accessibilityHidden(compact)
                 if !compact {
-                    HStack {
-                        if isExample { Text("Earlier"); Spacer(); Text("Later") }
-                        else { Text(lower, style: .time); Spacer(); Text(upper, style: .time) }
-                    }.font(.caption2).foregroundStyle(.secondary)
                     if let wake {
                         let stage = bands.first { $0.start <= wake && wake < $0.end }
                         Label(stage.map { "Alarm · " + $0.stage } ?? "Alarm · stage unknown", systemImage: "bell.fill")
@@ -1041,5 +975,205 @@ struct StageChart: View {
                 }
             }
         }
+    }
+}
+
+private struct StageTracePlot: View {
+    let bands: [SleepBand]
+    let wake: Date?
+    let domain: ClosedRange<Date>
+    let compact: Bool
+    let selected: String?
+    private let labels = StageChart.names
+    private let colors = StageChart.palette
+
+    var body: some View {
+        if compact {
+            chart.chartXScale(domain: domain)
+                .chartBackground { proxy in roundedTrace(proxy) }
+        } else {
+            chart
+                .chartXScale(domain: domain, range: .plotDimension(padding: 8))
+                .chartOverlay { proxy in roundedTrace(proxy) }
+        }
+    }
+
+    private var chart: some View {
+        Chart {
+            // Native chart marks expose the exact intervals to VoiceOver.
+            ForEach(bands.filter { $0.start < domain.upperBound && $0.end > domain.lowerBound }) { band in
+                if let i = labels.firstIndex(of: band.stage) {
+                    RuleMark(xStart: .value("Start", max(domain.lowerBound, band.start)),
+                             xEnd: .value("End", min(domain.upperBound, band.end)),
+                             y: .value("Stage", i))
+                        .foregroundStyle(Color.clear)
+                        .accessibilityLabel(band.stage)
+                }
+            }
+            if let wake, domain.contains(wake) {
+                RuleMark(x: .value("Alarm", wake)).foregroundStyle(.primary)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+            }
+        }
+        .chartYScale(domain: compact ? -0.6...3.6 : -0.85...3.85)
+        .chartYAxis {
+            AxisMarks(position: .leading, values: compact ? [0, 3] : [0, 1, 2, 3]) { mark in
+                AxisGridLine().foregroundStyle(Color.secondary.opacity(0.22))
+                if let i = mark.as(Int.self) { AxisValueLabel { Text(labels[i]).font(.caption2) } }
+            }
+        }
+        .chartXAxis(.hidden)
+    }
+
+    // Keep transitions centered on the actual boundary. Each shoulder uses at
+    // most one third of either neighbor so even a short stage retains a plateau.
+    private func roundedTrace(_ proxy: ChartProxy) -> some View {
+        GeometryReader { geometry in
+            if let frame = proxy.plotFrame {
+                let plot = geometry[frame]
+                Canvas { context, size in
+                    if !compact {
+                        guard let left = proxy.position(forX: domain.lowerBound),
+                              let right = proxy.position(forX: domain.upperBound) else { return }
+                        context.clip(to: Path(CGRect(x: left - 2, y: 0, width: right - left + 4, height: size.height)))
+                    }
+                    struct Strip {
+                        let band: SleepBand
+                        let x0, x1, y: CGFloat
+                        let color: Color
+                        var width: CGFloat { x1 - x0 }
+                    }
+                    let strips: [Strip] = bands.compactMap { band in
+                        guard let i = labels.firstIndex(of: band.stage),
+                              let x0 = proxy.position(forX: band.start), let x1 = proxy.position(forX: band.end),
+                              let y = proxy.position(forY: i) else { return nil }
+                        return Strip(band: band, x0: x0, x1: x1, y: y, color: colors[i])
+                    }
+                    func shoulder(_ left: Strip, _ right: Strip) -> CGFloat {
+                        guard left.band.end == right.band.start else { return 0 }
+                        return min(compact ? 3 : 8, min(left.width, right.width) / 3)
+                    }
+                    for (index, strip) in strips.enumerated() {
+                        guard strip.band.end >= domain.lowerBound && strip.band.start <= domain.upperBound else { continue }
+                        let previous = index > 0 ? strips[index - 1] : strip
+                        let next = index + 1 < strips.count ? strips[index + 1] : strip
+                        let lead = shoulder(previous, strip)
+                        let trail = shoulder(strip, next)
+                        var path = Path()
+                        path.move(to: CGPoint(x: strip.x0, y: lead > 0 ? (previous.y + strip.y) / 2 : strip.y))
+                        if lead > 0 {
+                            path.addQuadCurve(to: CGPoint(x: strip.x0 + lead, y: strip.y),
+                                              control: CGPoint(x: strip.x0 + lead / 2, y: strip.y))
+                        }
+                        path.addLine(to: CGPoint(x: strip.x1 - trail, y: strip.y))
+                        if trail > 0 {
+                            path.addQuadCurve(to: CGPoint(x: strip.x1, y: (strip.y + next.y) / 2),
+                                              control: CGPoint(x: strip.x1 - trail / 2, y: strip.y))
+                        }
+                        let color = strip.color.opacity(selected == nil || selected == strip.band.stage ? 1 : 0.25)
+                        context.stroke(path, with: .color(color),
+                                       style: StrokeStyle(lineWidth: compact ? 2 : 4, lineCap: compact ? .butt : .round, lineJoin: .round))
+                    }
+                    // Keep subpixel peaks legible at full-night scale, centered at the recorded time.
+                    if !compact {
+                        for strip in strips where strip.width < 3 && strip.band.end > domain.lowerBound && strip.band.start < domain.upperBound {
+                            let color = strip.color.opacity(selected == nil || selected == strip.band.stage ? 1 : 0.25)
+                            let dot = CGRect(x: (strip.x0 + strip.x1) / 2 - 1.75, y: strip.y - 1.75, width: 3.5, height: 3.5)
+                            context.fill(Path(ellipseIn: dot), with: .color(color))
+                        }
+                    }
+                }
+                .frame(width: plot.width, height: plot.height)
+                .position(x: plot.midX, y: plot.midY)
+            }
+        }.accessibilityHidden(true).allowsHitTesting(false)
+    }
+}
+
+private struct DetailedStageTimeline: View {
+    let bands: [SleepBand]
+    let wake: Date?
+    let domain: ClosedRange<Date>
+    let selected: String?
+    let isExample: Bool
+    @State private var zoomed = false
+    @State private var page: Int? = 0
+    @ScaledMetric(relativeTo: .caption2) private var plotHeight: CGFloat = 98
+
+    private var duration: TimeInterval { domain.upperBound.timeIntervalSince(domain.lowerBound) }
+    private var pageLength: TimeInterval { min(3600, duration / 2) }
+    private var pageCount: Int { pageLength > 0 ? Int(ceil(duration / pageLength)) : 1 }
+    private func range(at index: Int) -> ClosedRange<Date> {
+        let start = domain.lowerBound.addingTimeInterval(Double(index) * pageLength)
+        return start...min(start.addingTimeInterval(pageLength), domain.upperBound)
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            if zoomed {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(0..<pageCount, id: \.self) { index in
+                            plot(range(at: index)).containerRelativeFrame(.horizontal).id(index)
+                        }
+                    }.scrollTargetLayout()
+                }
+                .frame(height: plotHeight)
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $page)
+                .accessibilityIdentifier("stage-scroll")
+            } else {
+                plot(domain)
+            }
+            let index = min(max(page ?? 0, 0), pageCount - 1)
+            let visible = zoomed ? range(at: index) : domain
+            HStack(spacing: 2) {
+                Text(time(visible.lowerBound, start: true))
+                Spacer(minLength: 1)
+                Text(time(visible.upperBound, start: false))
+            }
+            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("stage-range")
+            if duration >= 120 {
+                HStack(spacing: 2) {
+                    if zoomed { step(-1, from: index) }
+                    Button {
+                        page = 0
+                        zoomed.toggle()
+                    } label: {
+                        Label(zoomed ? "Full view" : "Zoom in", systemImage: zoomed ? "minus.magnifyingglass" : "plus.magnifyingglass")
+                            .font(.caption2.weight(.medium)).frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.mint)
+                    .accessibilityIdentifier("stage-zoom")
+                    if zoomed { step(1, from: index) }
+                }
+            }
+        }.padding(.horizontal, 3)
+    }
+
+    private func plot(_ range: ClosedRange<Date>) -> some View {
+        StageTracePlot(bands: bands, wake: wake, domain: range, compact: false, selected: selected)
+            .frame(height: plotHeight)
+    }
+
+    private func time(_ date: Date, start: Bool) -> String {
+        guard isExample else { return date.formatted(date: .omitted, time: .shortened) }
+        guard zoomed else { return start ? "Earlier" : "Later" }
+        return "+" + sleepTime(date.timeIntervalSince(domain.lowerBound))
+    }
+
+    private func step(_ direction: Int, from index: Int) -> some View {
+        let target = index + direction
+        return Button { page = target } label: {
+            Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
+                .font(.caption).frame(width: 32, height: 32)
+        }
+        .buttonStyle(.plain)
+        .disabled(!(0..<pageCount).contains(target))
+        .accessibilityLabel(direction < 0 ? "Earlier stages" : "Later stages")
+        .accessibilityIdentifier(direction < 0 ? "stage-earlier" : "stage-later")
     }
 }
