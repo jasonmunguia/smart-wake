@@ -145,16 +145,51 @@ final class PermissionUITests: XCTestCase {
         }
     }
 
+    func testHomeResultsPreviewOpensTheDisplayedNight() {
+        let app = windowApp()
+        app.launchArguments += ["SmartWakeResultsFixture", "SmartWakePreviousNightFixture", "-smartwake.healthDataPaused", "NO"]
+        app.launch()
+        let preview = app.buttons["open-results"].firstMatch
+        reveal(preview, in: app)
+        XCTAssertTrue(preview.isHittable, app.debugDescription)
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
+        let labelDate = yesterday.formatted(.dateTime.month(.abbreviated).day())
+        XCTAssertEqual(preview.value as? String, labelDate + " · 3h 41m asleep")
+        XCTAssertEqual(preview.frame.height, 88, accuracy: 1, "Build 9's home row was 44 points")
+        print("Results home row: \(preview.frame), \(preview.value ?? "")")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
+        start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Results home preview"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        preview.tap()
+        let period = app.buttons["history-period"]
+        XCTAssertTrue(period.waitForExistence(timeout: 5))
+        XCTAssertEqual(period.label, "Day, " + yesterday.formatted(.dateTime.month(.abbreviated).day().year()))
+        XCTAssertTrue(app.buttons["sleep-score-details"].waitForExistence(timeout: 5))
+    }
+
     func testAlarmSoundLeadsToDaytimeTestWithoutReplay() {
         let app = windowApp()
+        app.launchArguments += ["-smartwake.healthDataPaused", "YES"]
         app.launch()
+        let pausedPreview = app.buttons["open-results"].firstMatch
+        reveal(pausedPreview, in: app)
+        XCTAssertEqual(pausedPreview.value as? String, "Sleep data paused")
         let sound = app.descendants(matching: .any)["alarm-sound"].firstMatch
         reveal(sound, in: app)
         XCTAssertTrue(sound.exists, app.debugDescription)
         XCTAssertFalse(app.buttons["Preview alert"].exists)
         XCTAssertFalse(app.buttons["Play again"].exists)
-        let daytime = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Daytime test")).firstMatch
+        let health = app.switches["health-access-switch"].firstMatch
+        reveal(health, in: app)
+        let daytime = app.buttons["daytime-test"].firstMatch
         reveal(daytime, in: app)
+        XCTAssertTrue(health.exists && daytime.isHittable, app.debugDescription)
+        XCTAssertGreaterThan(health.frame.height, 0)
+        XCTAssertLessThan(health.frame.maxY, daytime.frame.midY, "Daytime test follows the Health section")
         daytime.tap()
         XCTAssertTrue(app.buttons["Start 2-minute test"].waitForExistence(timeout: 5))
     }
@@ -178,7 +213,9 @@ final class PermissionUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["SmartWakeResultsFixture"]
         app.launch()
-        app.buttons["open-results"].firstMatch.tap()
+        let open = app.buttons["open-results"].firstMatch
+        reveal(open, in: app)
+        open.tap()
         let period = app.buttons["history-period"]
         let previous = app.buttons["history-previous"]
         let next = app.buttons["history-next"]
@@ -230,10 +267,7 @@ final class PermissionUITests: XCTestCase {
         app.launchArguments = ["SmartWakeResultsFixture", "-wakewindow.trial.v1", "<" + data + ">"]
         app.launch()
         let open = app.buttons["open-results"].firstMatch
-        for _ in 0..<6 {
-            if open.exists && open.isHittable { break }
-            app.swipeDown()
-        }
+        reveal(open, in: app)
         XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
         open.tap()
         app.buttons["history-period"].tap()
@@ -256,7 +290,8 @@ final class PermissionUITests: XCTestCase {
         app.launchArguments = ["SmartWakeResultsFixture"]
         app.launch()
         let open = app.buttons["open-results"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
+        reveal(open, in: app)
+        XCTAssertTrue(open.isHittable, app.debugDescription)
         open.tap()
         let details = app.buttons["sleep-score-details"].firstMatch
         XCTAssertTrue(details.waitForExistence(timeout: 8))
@@ -279,6 +314,7 @@ final class PermissionUITests: XCTestCase {
         app.buttons["Longer sleep goal"].firstMatch.tap()
         app.terminate()
         app.launch()
+        reveal(open, in: app)
         open.tap()
         XCTAssertTrue(details.waitForExistence(timeout: 8), app.debugDescription)
         let rem = app.buttons["stage-REM"].firstMatch
@@ -294,7 +330,10 @@ final class PermissionUITests: XCTestCase {
     func testExampleNeverDisplaysAPersonalScore() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["open-results"].firstMatch.tap()
+        let preview = app.buttons["open-results"].firstMatch
+        reveal(preview, in: app)
+        XCTAssertEqual(preview.value as? String, "Sample night")
+        preview.tap()
         let sample = app.staticTexts["Sample night"].firstMatch
         XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
         let details = app.buttons["sleep-score-details"].firstMatch

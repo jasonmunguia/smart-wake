@@ -5,11 +5,15 @@ struct Results: View {
     @ObservedObject private var alarm = Alarm.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var scale = ResultsPeriod.day
-    @State private var date = Date()
+    @State private var date: Date
     @State private var choosingScale = false
     @State private var days: [RecordedSleepDay] = []
     @State private var loaded: Selection?
     @State private var failed = false
+
+    init(wakeDate: Date) {
+        _date = State(initialValue: wakeDate)
+    }
 
     private struct Selection: Equatable {
         let scale: ResultsPeriod
@@ -125,15 +129,7 @@ struct Results: View {
 
     private func load(_ request: Selection) async throws -> [RecordedSleepDay] {
         #if DEBUG && targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("SmartWakeResultsFixture") {
-            let example = ExampleSleepChart.stages
-            let calendar = Calendar.current
-            let today = Date()
-            let timeline = [-380, -40, -8, -1, 0].flatMap { offset -> [SleepBand] in
-                let end = calendar.date(byAdding: .day, value: offset, to: today)!
-                let delta = end.timeIntervalSince(example.last!.end)
-                return example.map { SleepBand(start: $0.start.addingTimeInterval(delta), end: $0.end.addingTimeInterval(delta), stage: $0.stage) }
-            }
+        if let timeline = ExampleSleepChart.recordedFixture {
             return RecordedSleepDay.mainSleeps(in: timeline, wakingIn: request.interval, keepBands: request.scale == .day)
         }
         #endif

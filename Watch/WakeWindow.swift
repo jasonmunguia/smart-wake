@@ -67,12 +67,7 @@ struct Home: View {
                         wakeWindowsHeader
                     }
                 }
-                NavigationLink { Results() } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Label("Results", systemImage: "chart.xyaxis.line")
-                        LatestSleep(compact: true)
-                    }
-                }.accessibilityIdentifier("open-results")
+                HomeResultsLink()
                 if let n = alarm.current, !n.closed {
                     Section(n.diagnostic ?? n.arm.rawValue) {
                         Text(n.earliest.formatted(date: .abbreviated, time: .shortened))
@@ -100,6 +95,7 @@ struct Home: View {
                         Button("Allow alarm sound") { Task { await alarm.checkSoundPermission(prompt: true) } }
                     }
                 }
+                HealthAccessRow()
                 if alarm.current?.closed != false {
                     NavigationLink("Daytime test") {
                         List {
@@ -109,10 +105,8 @@ struct Home: View {
                             Button("Start 2-minute test") { alarm.startDaytimeTest() }
                                 .disabled(alarm.current?.closed == false)
                         }.navigationTitle("Daytime test")
-                    }
+                    }.accessibilityIdentifier("daytime-test")
                 }
-                HealthAccessRow()
-
             }.navigationTitle("")
              .toolbarTitleDisplayMode(.inline)
              .sheet(item: $editing) { window in WindowEditor(draft: window, accessLost: { reject(.add) }) }
@@ -710,27 +704,46 @@ struct TrialResults: View {
     }
 }
 
-private struct LatestSleep: View {
-    @ObservedObject var alarm = Alarm.shared
-    let compact: Bool
+private struct HomeResultsLink: View {
+    @ObservedObject private var alarm = Alarm.shared
 
-    private var episode: [SleepBand] {
+    private var displayedDay: RecordedSleepDay? {
+        guard !alarm.healthDataPaused else { return nil }
         #if DEBUG && targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("SmartWakeResultsFixture") { return ExampleSleepChart.stages }
+        if let fixture = ExampleSleepChart.recordedFixture { return RecordedSleepDay.latest(in: fixture) }
         #endif
-        return alarm.recentSleep
+        return alarm.recentSleepDay
     }
 
     var body: some View {
-        if alarm.healthDataPaused {
-            Text("Sleep data paused").font(.footnote)
-        } else if let start = episode.first?.start, let end = episode.last?.end {
-            let wake = (alarm.nights + alarm.diagnostics.filter { $0.diagnostic == Night.firstNightName })
-                .compactMap(\.fired).filter { $0 >= start && $0 <= end.addingTimeInterval(300) }.max()
-            StageChart(bands: episode, wake: wake, compact: compact)
-        } else {
-            ExampleSleepChart(compact: compact)
+        let day = displayedDay
+        let summary = day.map { $0.id.formatted(.dateTime.month(.abbreviated).day()) + " · " + sleepTime($0.secondsAsleep) + " asleep" }
+            ?? (alarm.healthDataPaused ? "Sleep data paused" : "Sample night")
+        NavigationLink { Results(wakeDate: day?.id ?? Date()) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text("Results").font(.headline)
+                    Spacer(minLength: 2)
+                    if let day {
+                        Text(day.id, format: .dateTime.month(.abbreviated).day())
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Text(day.map { sleepTime($0.secondsAsleep) + " asleep" } ?? summary)
+                    .font(.caption2).foregroundStyle(.secondary)
+                if let day, let start = day.bands.first?.start, let end = day.bands.last?.end {
+                    let wake = (alarm.nights + alarm.diagnostics.filter { $0.diagnostic == Night.firstNightName })
+                        .compactMap(\.fired).filter { $0 >= start && $0 <= end.addingTimeInterval(300) }.max()
+                    StageChart(bands: day.bands, wake: wake, compact: true)
+                } else if !alarm.healthDataPaused {
+                    StageChart(bands: ExampleSleepChart.stages, wake: nil, compact: true, isExample: true)
+                }
+            }.frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
         }
+        .listRowInsets(EdgeInsets(top: 0, leading: 9, bottom: 0, trailing: 9))
+        .accessibilityIdentifier("open-results")
+        .accessibilityLabel("Results")
+        .accessibilityValue(summary)
     }
 }
 
@@ -745,6 +758,20 @@ struct ExampleSleepChart: View {
                       end: Date(timeIntervalSinceReferenceDate: Double(minutes[i+1] * 60)), stage: stage)
         }
     }()
+
+    #if DEBUG && targetEnvironment(simulator)
+    static let recordedFixture: [SleepBand]? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("SmartWakeResultsFixture") else { return nil }
+        let offsets = args.contains("SmartWakePreviousNightFixture") ? [-380, -40, -8, -1] : [-380, -40, -8, -1, 0]
+        let today = Date()
+        return offsets.flatMap { offset -> [SleepBand] in
+            let end = Calendar.current.date(byAdding: .day, value: offset, to: today)!
+            let delta = end.timeIntervalSince(stages.last!.end)
+            return stages.map { SleepBand(start: $0.start.addingTimeInterval(delta), end: $0.end.addingTimeInterval(delta), stage: $0.stage) }
+        }
+    }()
+    #endif
 
     var body: some View {
         if compact {
@@ -913,7 +940,7 @@ struct StageChart: View {
         if let first = bands.first, let last = bands.last {
             let lower = min(first.start, wake ?? first.start)
             let upper = max(last.end, wake ?? last.end)
-            let totals = Dictionary(grouping: bands, by: \.stage).mapValues { intervals in
+            let totals = compact ? [:] : Dictionary(grouping: bands, by: \.stage).mapValues { intervals in
                 intervals.reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
             }
             let asleep = labels.dropLast().reduce(0.0) { $0 + (totals[$1] ?? 0) }
@@ -960,16 +987,14 @@ struct StageChart: View {
                 .chartYScale(domain: -0.6...3.6)
                 .chartXScale(domain: lower...upper)
                 .chartYAxis {
-                    if !compact {
-                        AxisMarks(position: .leading, values: [0, 1, 2, 3]) { mark in
-                            AxisGridLine().foregroundStyle(Color.secondary.opacity(0.22))
-                            if let i = mark.as(Int.self) { AxisValueLabel { Text(labels[i]).font(.caption2) } }
-                        }
+                    AxisMarks(position: .leading, values: compact ? [0, 3] : [0, 1, 2, 3]) { mark in
+                        AxisGridLine().foregroundStyle(Color.secondary.opacity(0.22))
+                        if let i = mark.as(Int.self) { AxisValueLabel { Text(labels[i]).font(.caption2) } }
                     }
                 }
                 .chartXAxis(.hidden)
                 .chartBackground { proxy in roundedTrace(proxy) }
-                .frame(height: compact ? 14 : 92).accessibilityHidden(compact)
+                .frame(height: compact ? 38 : 92).accessibilityHidden(compact)
                 if !compact {
                     HStack {
                         if isExample { Text("Earlier"); Spacer(); Text("Later") }

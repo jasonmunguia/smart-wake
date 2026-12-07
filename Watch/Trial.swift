@@ -53,17 +53,6 @@ struct SleepBand: Equatable, Identifiable {
     let stage: String
     var id: Date { start }
 
-    // Input is the ordered, nonoverlapping stage timeline. An hour-long
-    // gap separates episodes, consistent with the observed-sleep summary.
-    static func latestEpisode(in timeline: [Self]) -> [Self] {
-        guard let lastSleep = timeline.lastIndex(where: { ["Deep", "Core", "REM"].contains($0.stage) }) else { return [] }
-        var first = lastSleep
-        while first > 0, timeline[first].start.timeIntervalSince(timeline[first-1].end) < 3600 { first -= 1 }
-        var last = lastSleep
-        while last + 1 < timeline.count, timeline[last+1].start.timeIntervalSince(timeline[last].end) < 3600 { last += 1 }
-        return Array(timeline[first...last])
-    }
-
     // Merge duplicates and leave gaps wherever sources disagree.
     static func timeline(_ samples: [Self], from start: Date, to end: Date) -> [Self] {
         guard start < end else { return [] }
@@ -122,6 +111,12 @@ struct RecordedSleepDay: Identifiable {
     let secondsAsleep: TimeInterval
     let stageSeconds: [String: TimeInterval]
     let bands: [SleepBand]
+
+    static func latest(in timeline: [SleepBand], calendar: Calendar = .current) -> Self? {
+        guard let wake = timeline.last(where: { $0.stage != "Awake" })?.end else { return nil }
+        let day = ResultsPeriod.day.interval(at: wake, calendar: calendar)
+        return mainSleeps(in: timeline, wakingIn: day, keepBands: true, calendar: calendar).first
+    }
 
     // Assign a whole episode to the local day it ended. Keep the longest sleep
     // on that wake date so naps cannot replace or inflate the main sleep.

@@ -4,6 +4,8 @@
   <img src="Assets.xcassets/AppIcon.appiconset/Sunrise.png" alt="Smart Wake’s apricot sun rising over violet hills" width="192" height="192">
 </p>
 
+Built by [Jason Munguia](https://github.com/jasonmunguia) · [Copyright © 2026](NOTICE) · [Research data credits](research/sleep-staging/README.md)
+
 A standalone, local-only Apple Watch experiment for one person. Choose an earliest and latest wake time, 1–90 minutes apart. Tap **+** to create a window or tap a saved window’s time to edit it. Drag either handle on the [green arch](docs/wake-window-dial.png), or tap a handle and turn the physical Digital Crown. Each short mark represents one minute. Longer marks fall every five minutes. Turn the Crown to set **Earliest**, tap **Next** in the center of the arc, then turn it to set **Latest** and tap **Save**. A slow adjustment gives one wrist click per minute. Fast adjustments space the clicks so that feedback keeps up with your finger. Pressing the Crown takes you to the watch Home Screen. For a running alarm, choose **Turn off to edit** first. For longer windows, Smart Wake monitors the final 28 minutes so the deadline and alert fit within Apple’s 30-minute smart-alarm session. The app assigns one night at a time. Alarm sessions run only when you arm a window or start a daytime test. [Apple’s runtime limits](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
 
 ## First test on your watch
@@ -22,7 +24,7 @@ Before adding or turning on a window, Smart Wake checks that it can currently re
 
 Only qualifying, timely Apple Watch stages can trigger an early alarm. The 30-day sleep graph and live alarm use their own source and timing filters.
 
-Wake windows appear first. The Results row below them previews the entire episode in a sleep-stage strip. When no stages are available, the chart displays a labeled sample night. Tap it for the full chart. Before your first trial night, the app can display an earlier watch-recorded episode. Alarm markers appear only for recorded alarm times.
+Wake windows appear first. The Results card shows the wake date, time asleep and stage changes across the most recent main sleep. A later nap on the same date leaves that main sleep in view. Tap the card to open its date. When sleep stages are unavailable, a sample chart is labeled **Sample night**. Pausing Health replaces the chart with **Sleep data paused**. The daytime test sits below **Use sleep & heart data** and works while Health is paused. Alarm markers appear only for recorded alarm times. [Home preview with example data](docs/home-results-preview.png)
 
 Turn on **Alarm sound** and tap **Allow alarm sound** to grant notification permission. At the alarm the app requests the standard watchOS notification sound alongside the repeating wrist alert. Use **Daytime test** to try a scheduled alert. Silent Mode, Focus and notification settings affect audible delivery. An armed Smart Wake alarm runs on the watch independently of the iPhone and Mac.
 
@@ -81,7 +83,3 @@ To check the distribution archive locally:
 This command checks local packaging. Distribution requires signing through Xcode and validation in App Store Connect. The store configuration uses separate bundle identifiers, so a TestFlight installation starts with its own trial history and Health permissions.
 
 All trial records stay in the app's local preferences. Uninstalling the watch app can remove its history.
-
-## Attribution
-
-Copyright © 2026 [Jason Munguia](https://github.com/jasonmunguia). See the [project notice](NOTICE) and [research data credits](research/sleep-staging/README.md).

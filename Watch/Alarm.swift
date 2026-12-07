@@ -69,7 +69,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         !healthDataPaused && healthConnection.accessSwitchOn(bothGrantsKnown: sleepAndHeartGrantsKnown, sleepConfirmedByUser: sleepConfirmedByUser)
     }
     @Published private(set) var healthConnection = HealthConnection.needsConnection
-    @Published private(set) var recentSleep: [SleepBand] = []
+    @Published private(set) var recentSleepDay: RecordedSleepDay?
     private var wristObserver: WristObserver?
     private var wristNightID: UUID?
     private var wristStart: Date?
@@ -137,7 +137,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             healthRevision += 1
             healthReadTask?.cancel()
             stopHealthSampling()
-            recentSleep = []
+            recentSleepDay = nil
             sleepAndHeartGrantsKnown = false
             healthConnection = .needsConnection
             if let night = current, !night.closed, night.fired == nil, night.arm == .adaptive {
@@ -191,7 +191,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
 
     @MainActor private func refreshHealthReadings() async {
         guard HKHealthStore.isHealthDataAvailable() else {
-            recentSleep = []
+            recentSleepDay = nil
             sleepAndHeartGrantsKnown = false
             healthConnection = .unavailable("Health data is unavailable on this watch.")
             return
@@ -201,7 +201,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             let choicesRecorded = try await health.statusForAuthorizationRequest(toShare: [], read: types) == .unnecessary
             try Task.checkCancellation()
             guard choicesRecorded else {
-                recentSleep = []
+                recentSleepDay = nil
                 sleepAndHeartGrantsKnown = false
                 healthConnection = .needsConnection
                 return
@@ -243,15 +243,15 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
             }
             #endif
             if readableSleep.isEmpty {
-                recentSleep = []
+                recentSleepDay = nil
             } else {
                 let bands = try? await stageTimeline(from: now.addingTimeInterval(-30 * 86400), to: now)
                 try Task.checkCancellation()
-                recentSleep = SleepBand.latestEpisode(in: bands ?? [])
+                recentSleepDay = RecordedSleepDay.latest(in: bands ?? [])
             }
         } catch {
             guard !Task.isCancelled, !healthDataPaused else { return }
-            recentSleep = []
+            recentSleepDay = nil
             sleepAndHeartGrantsKnown = false
             healthConnection = .unavailable(error.localizedDescription)
         }

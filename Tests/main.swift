@@ -153,9 +153,9 @@ let ready = HealthConnection.readings(sleep: true, heart: true)
 check(ready.canArm && ready.allowsSwitch(isOn: false, anotherAlarmActive: false), "both data sources enable first window")
 check(!ready.allowsSwitch(isOn: false, anotherAlarmActive: true), "readiness cannot replace an active alarm")
 let lastEpisode = [band(3600,4000,"REM"), band(4100,4300,"Core"), band(4300,4400,"Awake")]
-check(SleepBand.latestEpisode(in: [band(-7500,-7300,"Core")] + lastEpisode + [band(8500,8550,"Awake")]) == lastEpisode,
+check(RecordedSleepDay.latest(in: [band(-7500,-7300,"Core")] + lastEpisode + [band(8500,8550,"Awake")])?.bands == lastEpisode,
       "preview shows latest sleep episode and preserves gaps")
-check(SleepBand.latestEpisode(in: []).isEmpty && SleepBand.latestEpisode(in: [band(-20,0,"Awake")]).isEmpty,
+check(RecordedSleepDay.latest(in: []) == nil && RecordedSleepDay.latest(in: [band(-20,0,"Awake")]) == nil,
       "no fabricated preview for an empty or awake-only record")
 let confirmation = now.addingTimeInterval(-60)
 check(HealthConnection.checked(sleep: false, heart: true, confirmedAt: confirmation, now: now) == .firstNight, "confirmed first night can arm without a sleep record")
@@ -193,6 +193,10 @@ let recorded = [decemberBand(-2, 3, "Core"), decemberBand(3, 4, "Awake"), decemb
                 decemberBand(13, 14, "Core"), decemberBand(22, 31, "Core")]
 let dayRows = RecordedSleepDay.mainSleeps(in: recorded, wakingIn: day1, keepBands: true, calendar: cal)
 check(dayRows.count == 1 && dayRows[0].secondsAsleep == 8 * 3600 && dayRows[0].bands.count == 3, "wake-date includes preceding month, ignores nap and awake time")
+let preview = RecordedSleepDay.latest(in: Array(recorded.dropLast()), calendar: cal)
+check(preview?.id == day1.start && preview?.bands == dayRows.first?.bands, "a later nap on the same day cannot displace the night's preview")
+let nextPreview = RecordedSleepDay.latest(in: recorded, calendar: cal)
+check(nextPreview?.secondsAsleep == 9 * 3600 && nextPreview?.id == cal.date(byAdding: .day, value: 1, to: day1.start), "new overnight sleep advances the preview to its wake date")
 check(dayRows.first?.stageSeconds == ["Core": 5*3600, "Awake": 3600, "REM": 3*3600], "range totals retain each stage and keep awake out of sleep time")
 let monthRows = RecordedSleepDay.mainSleeps(in: recorded, wakingIn: ResultsPeriod.month.interval(at: dec1, calendar: cal), keepBands: false, calendar: cal)
 check(monthRows.count == 2 && monthRows.allSatisfy { $0.bands.isEmpty }, "period summaries retain only recorded days and duration")
