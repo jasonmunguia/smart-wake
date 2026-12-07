@@ -81,3 +81,7 @@ To check the distribution archive locally:
 This command checks local packaging. Distribution requires signing through Xcode and validation in App Store Connect. The store configuration uses separate bundle identifiers, so a TestFlight installation starts with its own trial history and Health permissions.
 
 All trial records stay in the app's local preferences. Uninstalling the watch app can remove its history.
+
+## Attribution
+
+Copyright © 2026 [Jason Munguia](https://github.com/jasonmunguia). See the [project notice](NOTICE) and [research data credits](research/sleep-staging/README.md).
