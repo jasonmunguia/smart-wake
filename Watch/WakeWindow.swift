@@ -715,15 +715,20 @@ private struct HomeResultsLink: View {
         let summary = day.map { $0.id.formatted(.dateTime.month(.abbreviated).day()) + " · " + sleepTime($0.secondsAsleep) + " asleep" }
             ?? (alarm.healthDataPaused ? "Sleep data paused" : "Sample night")
         NavigationLink { Results(wakeDate: day?.id ?? Date()) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 4) {
-                    Text("Results").font(.headline)
-                    Spacer(minLength: 2)
-                    if let day {
-                        Text(day.id, format: .dateTime.month(.abbreviated).day())
-                            .font(.caption2).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                let title = Text("Results").font(.headline)
+                if let day {
+                    let date = Text(day.id, format: .dateTime.month(.abbreviated).day())
+                        .font(.caption2).foregroundStyle(.secondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            title.fixedSize()
+                            Spacer(minLength: 0)
+                            date.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 2) { title; date }
                     }
-                }
+                } else { title }
                 Text(day.map { sleepTime($0.secondsAsleep) + " asleep" } ?? summary)
                     .font(.caption2).foregroundStyle(.secondary)
                 if let day, let start = day.bands.first?.start, let end = day.bands.last?.end {
@@ -733,7 +738,11 @@ private struct HomeResultsLink: View {
                 } else if !alarm.healthDataPaused {
                     StageChart(bands: ExampleSleepChart.stages, wake: nil, compact: true, isExample: true)
                 }
-            }.frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+            }
+            .lineLimit(nil)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 136, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 9, bottom: 0, trailing: 9))
         .accessibilityIdentifier("open-results")
@@ -868,6 +877,7 @@ struct StageChart: View {
     let compact: Bool
     var isExample = false
     var isAlarmExcerpt = false
+    @ScaledMetric(relativeTo: .caption2) private var previewHeight: CGFloat = 64
     @State private var selected: String?
     @AppStorage("smartwake.scoreGoalMinutes") private var goal = SleepScore.defaultGoalMinutes
     static let names = ["Deep", "Core", "REM", "Awake"]
@@ -989,7 +999,7 @@ struct StageChart: View {
                 }
                 .chartXAxis(.hidden)
                 .chartBackground { proxy in roundedTrace(proxy) }
-                .frame(height: compact ? 38 : 92).accessibilityHidden(compact)
+                .frame(height: compact ? previewHeight : 92).accessibilityHidden(compact)
                 if !compact {
                     HStack {
                         if isExample { Text("Earlier"); Spacer(); Text("Later") }

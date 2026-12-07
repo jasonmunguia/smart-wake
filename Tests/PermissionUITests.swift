@@ -1,4 +1,5 @@
 import XCTest
+import ImageIO
 
 final class PermissionUITests: XCTestCase {
     func testBlockedAdd() throws { try verifyBlocked("Add window") }
@@ -145,7 +146,43 @@ final class PermissionUITests: XCTestCase {
         }
     }
 
-    func testHomeResultsPreviewOpensTheDisplayedNight() {
+    private func checkPreviewLayout(_ preview: XCUIElement, in app: XCUIApplication, named name: String) throws {
+        let screen = app.frame
+        for _ in 0..<4 {
+            let offset = (preview.frame.midY - screen.height * 0.55) / screen.height
+            if abs(offset) < 0.04 { break }
+            let startY: CGFloat = offset > 0 ? 0.82 : 0.30
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: min(0.85, max(0.18, startY - offset))))
+            start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTAssertGreaterThanOrEqual(preview.frame.height, 136)
+        XCTAssertLessThanOrEqual(preview.frame.maxY, screen.maxY + 1)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        // The mini chart is combined into the link for VoiceOver. Check the
+        // painted bottom inset so a descender cannot silently escape that link.
+        let png = preview.screenshot().pngRepresentation
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let scale = CGFloat(image.width) / preview.frame.width
+        let height = Int((8 * scale).rounded())
+        let margin = image.width / 9
+        let strip = try XCTUnwrap(image.cropping(to: CGRect(x: margin, y: image.height - height,
+                                                           width: image.width - margin * 2, height: height)))
+        let context = try XCTUnwrap(CGContext(data: nil, width: strip.width, height: strip.height,
+                                              bitsPerComponent: 8, bytesPerRow: strip.width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(strip, in: CGRect(x: 0, y: 0, width: strip.width, height: strip.height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        XCTAssertLessThan(UnsafeBufferPointer(start: bytes, count: strip.width * strip.height).max()!, 105,
+                          "Keep the bottom eight points clear of chart text and marks")
+    }
+
+    func testHomeResultsPreviewOpensTheDisplayedNight() throws {
         let app = windowApp()
         app.launchArguments += ["SmartWakeResultsFixture", "SmartWakePreviousNightFixture", "-smartwake.healthDataPaused", "NO"]
         app.launch()
@@ -155,15 +192,7 @@ final class PermissionUITests: XCTestCase {
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
         let labelDate = yesterday.formatted(.dateTime.month(.abbreviated).day())
         XCTAssertEqual(preview.value as? String, labelDate + " · 3h 41m asleep")
-        XCTAssertEqual(preview.frame.height, 88, accuracy: 1, "Build 9's home row was 44 points")
-        print("Results home row: \(preview.frame), \(preview.value ?? "")")
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
-        start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Results home preview"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        try checkPreviewLayout(preview, in: app, named: "Recorded Results home preview")
         preview.tap()
         let period = app.buttons["history-period"]
         XCTAssertTrue(period.waitForExistence(timeout: 5))
@@ -360,12 +389,13 @@ final class PermissionUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["stage-share"].label, "19% of 3h 41m asleep")
     }
 
-    func testExampleNeverDisplaysAPersonalScore() {
+    func testExampleNeverDisplaysAPersonalScore() throws {
         let app = XCUIApplication()
         app.launch()
         let preview = app.buttons["open-results"].firstMatch
         reveal(preview, in: app)
         XCTAssertEqual(preview.value as? String, "Sample night")
+        try checkPreviewLayout(preview, in: app, named: "Sample Results home preview")
         preview.tap()
         let sample = app.staticTexts["Sample night"].firstMatch
         XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
