@@ -317,26 +317,32 @@ struct WindowEditor: View {
     let accessLost: () -> Void
     @State private var options = false
 
+    private var canSave: Bool {
+        !alarm.isOn(draft) && Trial.bounds(from: draft.start, to: draft.end, now: Date()) != nil
+    }
+
+    private func save() {
+        guard canSave else { return }
+        Task {
+            let isNew = !alarm.windows.contains(where: { $0.id == draft.id })
+            if isNew { await alarm.checkHealth() }
+            let saved = alarm.saveWindow(draft)
+            dismiss()
+            if !saved && isNew && !alarm.healthConnection.canArm { accessLost() }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 4) {
-                WindowDial(window: $draft, editable: !alarm.isOn(draft))
+                WindowDial(window: $draft, editable: !alarm.isOn(draft), canSave: canSave, save: save)
                 HStack(spacing: 6) {
                     if alarm.isOn(draft) {
                         Button("Turn off to edit") {
                             Task { await alarm.setWindow(draft, enabled: false) }
                         }
                     } else {
-                        Button("Save window") {
-                            Task {
-                                let isNew = !alarm.windows.contains(where: { $0.id == draft.id })
-                                if isNew { await alarm.checkHealth() }
-                                let saved = alarm.saveWindow(draft)
-                                dismiss()
-                                if !saved && isNew && !alarm.healthConnection.canArm { accessLost() }
-                            }
-                        }
-                        .disabled(Trial.bounds(from: draft.start, to: draft.end, now: Date()) == nil)
+                        Button("Save window", action: save).disabled(!canSave)
                     }
                     Button { options = true } label: { Image(systemName: "ellipsis") }
                         .frame(width: 38).accessibilityLabel("Window options")
@@ -368,6 +374,8 @@ func clock(_ minutes: Int) -> String {
 private struct WindowDial: View {
     @Binding var window: WakeWindow
     let editable: Bool
+    let canSave: Bool
+    let save: () -> Void
     @State private var earliest = true
     @State private var crown = 0.0
     @FocusState private var dialFocused: Bool
@@ -375,31 +383,39 @@ private struct WindowDial: View {
 
     // Hold the time scale steady during each edit. Pan at either end to allow
     // arbitrary clock times, including a range that crosses midnight.
-    @State private var span: Int
+    private static let span = 120
+    @State private var lastClick: ContinuousClock.Instant?
     @State private var origin: Int
     @State private var dragWindow: WakeWindow?
     @State private var draggingStart = true
 
-    init(window: Binding<WakeWindow>, editable: Bool) {
+    init(window: Binding<WakeWindow>, editable: Bool, canSave: Bool, save: @escaping () -> Void) {
         _window = window
         self.editable = editable
-        let width = window.wrappedValue.minutes
-        let initialSpan = max(120, width * 4)
-        _span = State(initialValue: initialSpan)
-        _origin = State(initialValue: window.wrappedValue.start - (initialSpan - width) / 2)
+        self.canSave = canSave
+        self.save = save
+        _origin = State(initialValue: window.wrappedValue.start - (Self.span - window.wrappedValue.minutes) / 2)
     }
 
     private func startOffset(_ value: WakeWindow) -> Int {
         (value.start - origin + 2160) % 1440 - 720
     }
 
+    private func minuteClick() {
+        let now = ContinuousClock.now
+        // Keep slow minute-by-minute feedback distinct; rapid scrubbing must never queue old clicks.
+        if let lastClick, lastClick.duration(to: now) < .milliseconds(65) { return }
+        lastClick = now
+        WKInterfaceDevice.current().play(.click)
+    }
+
     private func update(_ value: WakeWindow, click: Bool) {
         guard editable, value != window else { return }
         let offset = startOffset(value)
         if offset < 0 { origin = value.start }
-        if offset + value.minutes > span { origin = value.start + value.minutes - span }
+        if offset + value.minutes > Self.span { origin = value.start + value.minutes - Self.span }
         window = value
-        if click { WKInterfaceDevice.current().play(.click) }
+        if click { minuteClick() }
     }
 
     private func turn(_ delta: Int, click: Bool) {
@@ -415,8 +431,8 @@ private struct WindowDial: View {
                     let size = geometry.size
                     let center = CGPoint(x: size.width/2, y: size.height-3)
                     let radius = min(center.x-10, center.y-10)
-                    let start = Double(startOffset(window)) / Double(span)
-                    let end = start + Double(window.minutes) / Double(span)
+                    let start = Double(startOffset(window)) / Double(Self.span)
+                    let end = start + Double(window.minutes) / Double(Self.span)
                     Canvas { context, _ in
                         func arch(_ lower: Double, _ upper: Double) -> Path {
                             var path = Path()
@@ -429,6 +445,17 @@ private struct WindowDial: View {
                                        style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         context.stroke(arch(start, end), with: .color(.green),
                                        style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        for minute in 0...Self.span {
+                            let angle = Double.pi * (1 + Double(minute) / Double(Self.span))
+                            let major = (origin + minute).isMultiple(of: 5)
+                            let outer = radius - 4
+                            let inner = outer - (major ? 5 : 2)
+                            var tick = Path()
+                            tick.move(to: CGPoint(x: center.x + outer * cos(angle), y: center.y + outer * sin(angle)))
+                            tick.addLine(to: CGPoint(x: center.x + inner * cos(angle), y: center.y + inner * sin(angle)))
+                            context.stroke(tick, with: .color(.white.opacity(major ? 0.65 : 0.35)),
+                                           lineWidth: major ? 1 : 0.6)
+                        }
                         for active in [false, true] {
                             let fraction = (active == earliest) ? start : end
                             let angle = .pi * (1 + fraction)
@@ -452,14 +479,11 @@ private struct WindowDial: View {
                             select(draggingStart)
                         }
                         guard var next = dragWindow else { return }
-                        let delta = Int(((position(event.location)-touch) * Double(span)).rounded())
+                        let delta = Int(((position(event.location)-touch) * Double(Self.span)).rounded())
                         next.turn(by: delta, earliest: draggingStart)
                         update(next, click: true)
                     }.onEnded { _ in dragWindow = nil })
                 }
-                (Text(String(window.minutes)).font(.system(.title, design: .rounded).weight(.semibold))
-                    + Text(" min").font(.headline))
-                    .monospacedDigit().padding(.bottom, 9).allowsHitTesting(false)
             }
             .frame(height: 85)
             .focusable(editable).focused($dialFocused)
@@ -474,6 +498,22 @@ private struct WindowDial: View {
             .accessibilityValue(clock(earliest ? window.start : window.end))
             .accessibilityAdjustableAction { direction in
                 turn(direction == .increment ? 1 : -1, click: true)
+            }
+            .overlay(alignment: .bottom) {
+                Button {
+                    if earliest { select(false) }
+                    else { save() }
+                } label: {
+                    VStack(spacing: 0) {
+                        (Text(String(window.minutes)).font(.system(.title3, design: .rounded).weight(.semibold))
+                            + Text(" min").font(.headline)).monospacedDigit()
+                        if editable { Text(earliest ? "Next ›" : "Save ✓").font(.caption2).foregroundStyle(.green) }
+                    }
+                    .frame(minWidth: 72, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(!editable || (!earliest && !canSave))
+                .accessibilityLabel(earliest ? "Confirm earliest and select latest" : "Save both times")
+                .accessibilityIdentifier("confirm-endpoint")
             }
             HStack(spacing: 4) {
                 endpoint("Earliest", start: true)

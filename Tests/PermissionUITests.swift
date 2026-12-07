@@ -76,6 +76,38 @@ final class PermissionUITests: XCTestCase {
         turn(false)
     }
 
+    func testCenterConfirmsEarliestThenSavesLatest() throws {
+        let app = windowApp()
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit window from'")).firstMatch
+        row.tap()
+        let confirm = app.buttons["confirm-endpoint"]
+        let arch = app.descendants(matching: .any)["wake-window-arch"].firstMatch
+        let start = app.buttons["earliest-handle"]
+        let end = app.buttons["latest-handle"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertEqual(confirm.label, "Confirm earliest and select latest")
+        func rotate(_ delta: CGFloat, target: XCUIElement) throws -> String {
+            let original = try XCTUnwrap(target.value as? String)
+            XCUIDevice.shared.rotateDigitalCrown(delta: delta)
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", original), object: target)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 4), .completed)
+            return try XCTUnwrap(target.value as? String)
+        }
+        let savedStart = try rotate(-0.2, target: start)
+        confirm.tap()
+        XCTAssertEqual(arch.label, "Latest wake time")
+        XCTAssertEqual(confirm.label, "Save both times")
+        let savedEnd = try rotate(0.2, target: end)
+        XCTAssertEqual(start.value as? String, savedStart)
+        confirm.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertEqual(start.value as? String, savedStart)
+        XCTAssertEqual(end.value as? String, savedEnd)
+    }
+
     func testDragAdjustsTheLatestTimeOnTheArch() {
         let app = windowApp(start: 570, end: 660)
         app.launch()
@@ -94,10 +126,10 @@ final class PermissionUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         let arch = app.descendants(matching: .any)["wake-window-arch"].firstMatch
-        let handle = arch.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.18))
+        let handle = arch.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.64))
         handle.tap()
         XCTAssertEqual(last.value as? String, originalEnd)
-        let earlier = arch.coordinate(withNormalizedOffset: CGVector(dx: 0.57, dy: 0.14))
+        let earlier = arch.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.37))
         handle.press(forDuration: 0.15, thenDragTo: earlier)
         XCTAssertEqual(first.value as? String, originalStart)
         XCTAssertNotEqual(last.value as? String, originalEnd)
