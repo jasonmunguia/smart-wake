@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BD197F900000000000000B01 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = BD197F900000000000000A01 /* LICENSE */; };
+		BD197F900000000000000B02 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = BD197F900000000000000A02 /* NOTICE */; };
+		BD197F900000000000000C01 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = BD197F900000000000000A01 /* LICENSE */; };
+		BD197F900000000000000C02 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = BD197F900000000000000A02 /* NOTICE */; };
 		7FD25AC41DBB4ED98514A701 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7FD25AC41DBB4ED98514A700 /* Assets.xcassets */; };
 		7FD25AC41DBB4ED98514A702 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7FD25AC41DBB4ED98514A700 /* Assets.xcassets */; };
 		0EEF1F1C1B657F556B6377FC /* PermissionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92F403625DFC776277E300E /* PermissionUITests.swift */; };
@@ -58,6 +62,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		BD197F900000000000000A01 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		BD197F900000000000000A02 /* NOTICE */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE; sourceTree = "<group>"; };
 		7FD25AC41DBB4ED98514A700 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0F7ADEBCEB2721EB473CD901 /* WakeWindow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WakeWindow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -153,6 +159,8 @@
 			isa = PBXGroup;
 			children = (
 				7FD25AC41DBB4ED98514A700 /* Assets.xcassets */,
+				BD197F900000000000000A01 /* LICENSE */,
+				BD197F900000000000000A02 /* NOTICE */,
 				83A8E0C03935E3C3AEF64560 /* Products */,
 				6C0F4BE7DA503E04791775C9 /* Frameworks */,
 				1C4AAFC7AFCE494E36BBDF9F /* Watch */,
@@ -255,6 +263,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				7FD25AC41DBB4ED98514A702 /* Assets.xcassets in Resources */,
+				BD197F900000000000000C01 /* LICENSE in Resources */,
+				BD197F900000000000000C02 /* NOTICE in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -270,6 +280,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				7FD25AC41DBB4ED98514A701 /* Assets.xcassets in Resources */,
+				BD197F900000000000000B01 /* LICENSE in Resources */,
+				BD197F900000000000000B02 /* NOTICE in Resources */,
 				71062F1A68A1D8D751E40B87 /* PrivacyInfo.xcprivacy in Resources */,
 				40FF223EBF177E91E1BB9EEE /* sunrise-banner.jpg in Resources */,
 				EB0909043BB945298FA038D3 /* watch-stage-v1.json in Resources */,
@@ -333,7 +345,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				MARKETING_VERSION = 0.1;
@@ -461,7 +473,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Smart Wake";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -560,7 +572,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				MARKETING_VERSION = 0.1;
@@ -581,7 +593,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Phone/CompanionWatchInfo.plist;
 				MARKETING_VERSION = 0.1;

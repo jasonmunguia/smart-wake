@@ -81,6 +81,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     private var stageQuery: HKAnchoredObjectQuery?
     private var stages: [UUID: HKCategorySample] = [:]
     private var latestStage: StageEstimate?
+    private var missingStage: WakeSignal = .waiting
     private var eligibilityTimer: Timer?
     @Published private(set) var diagnostics: [Night] = []
     private let diagnosticsKey = "smartwake.measurements.v1"
@@ -409,6 +410,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         schedule(at: arm == .fixed ? late.addingTimeInterval(-30) : Trial.monitoringStart(earliest: early, latest: late))
     }
     private func schedule(at date: Date) {
+        if let night = current { update(night.id) { $0.decisionLog = WakeDecisionLog(scheduledStart: date) } }
         let object = WKExtendedRuntimeSession()
         session = object
         object.delegate = self
@@ -430,11 +432,22 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         #if DEBUG
         if n.diagnostic?.hasSuffix("-minute test") == true { print("Daytime test runtime started."); fflush(stdout) }
         #endif
-        if Date() > n.latest.addingTimeInterval(60) { finish("Missed window"); return }
         let now = Date()
+        if n.decisionLog?.startedAt == nil {
+            update(n.id) {
+                var log = $0.decisionLog ?? WakeDecisionLog()
+                log.startedAt = now
+                $0.decisionLog = log
+            }
+        }
+        if n.isOverdueWithoutAlert(at: now) { finish("Missed window"); return }
         if now >= n.latest { tick(); return }
         timer = Timer.scheduledTimer(withTimeInterval: n.latest.timeIntervalSince(now), repeats: false) { [weak self] _ in self?.tick() }
+        if let eligible = n.earlyWakeStart, eligible > now {
+            eligibilityTimer = Timer.scheduledTimer(withTimeInterval: eligible.timeIntervalSince(now), repeats: false) { [weak self] _ in self?.tick() }
+        }
         startHealthSampling(object, for: n)
+        if n.arm == .adaptive { tick() }
     }
 
     private func startHealthSampling(_ object: WKExtendedRuntimeSession, for n: Night) {
@@ -466,10 +479,6 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         }
         observePulse(object, since: n.diagnostic == nil ? max(n.armedAt ?? pulseStart, pulseStart) : pulseStart)
         if n.arm == .adaptive {
-            let eligible = n.latest.addingTimeInterval(-Double(n.allowance) * 60)
-            if eligible > now && eligible < n.latest {
-                eligibilityTimer = Timer.scheduledTimer(withTimeInterval: eligible.timeIntervalSince(now), repeats: false) { [weak self] _ in self?.tick() }
-            }
             observeStages(object, since: n.armedAt ?? now)
         }
     }
@@ -503,21 +512,31 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         if let query = stageQuery { health.stop(query); stageQuery = nil }
         stages.removeAll()
         latestStage = nil
-        eligibilityTimer?.invalidate()
-        eligibilityTimer = nil
+        missingStage = .waiting
     }
 
     private func stopSampling() {
         stopHealthSampling()
+        eligibilityTimer?.invalidate()
+        eligibilityTimer = nil
         timer?.invalidate()
         timer = nil
     }
     private func tick() {
         let now = Date()
-        guard let object = session, object.state == .running, let n = current else { return }
-        if now > n.latest.addingTimeInterval(60) { finish("Missed window"); return }
-        let core = latestStage?.permitsEarlyWake(at: now) ?? false
-        guard let why = Trigger.decide(n, at: now, core: core, healthDataPaused: healthDataPaused) else { return }
+        guard let object = session, object.state == .running, let n = current, !n.closed, n.fired == nil else { return }
+        if n.isOverdueWithoutAlert(at: now) { finish("Missed window"); return }
+        let signal = healthDataPaused ? .paused : (latestStage?.signal(at: now) ?? missingStage)
+        var log = n.decisionLog ?? WakeDecisionLog()
+        log.observe(signal, at: now, for: n)
+        guard let why = Trigger.decide(n, at: now, core: signal == .core, healthDataPaused: healthDataPaused) else {
+            if log.eligibleChecks != (n.decisionLog?.eligibleChecks ?? 0) || log.coreBeforeEligibility != n.decisionLog?.coreBeforeEligibility {
+                update(n.id) { $0.decisionLog = log }
+            }
+            return
+        }
+        if why == .core { log.triggerStageEnd = latestStage?.end }
+        if why == .deadline { log.pausedAtDeadline = healthDataPaused }
         let requested = Date()
         if n.diagnostic == Night.firstNightName { UserDefaults.standard.removeObject(forKey: firstNightConfirmationKey) }
         object.notifyUser(hapticType: .notification, repeatHandler: nil)
@@ -531,11 +550,12 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         let unit = HKUnit.count().unitDivided(by: .minute())
         let readings = pulseSamples.values.map { ($0.endDate, $0.quantity.doubleValue(for: unit)) }
         let snapshot = pulseQueryReturned ? PulseSnapshot.measure(readings, at: requested) : nil
-        stopSampling()
         update(n.id) {
             $0.fired = requested; $0.reason = why.rawValue; $0.batteryEnd = battery(); $0.batteryEndAt = requested
+            $0.decisionLog = log
             $0.pulseAtAlarm = snapshot
         }
+        stopSampling()
     }
     private func observePulse(_ object: WKExtendedRuntimeSession, since start: Date) {
         let range = HKQuery.predicateForSamples(withStart: start, end: nil, options: .strictStartDate)
@@ -565,7 +585,9 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 if let error {
                     self.stages.removeAll()
                     self.latestStage = nil
+                    self.missingStage = .failed
                     self.update(n.id) { $0.stageError = error.localizedDescription }
+                    self.tick()
                     return
                 }
                 for sample in samples as? [HKCategorySample] ?? [] where Self.isWatchStage(sample) && sample.endDate <= now {
@@ -578,6 +600,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 let episode = SleepEpisode.current(intervals: intervals, since: start, at: now)
                 let end = self.stages.values.map(\.endDate).max()
                 self.latestStage = StageEstimate.latest(in: clean, lastSampleEnd: end)
+                self.missingStage = end == nil ? .empty : .ambiguous
                 self.update(n.id) {
                     $0.stageReads = ($0.stageReads ?? 0) + 1
                     if let end { $0.freshestStageSeconds = min($0.freshestStageSeconds ?? .infinity, now.timeIntervalSince(end)) }

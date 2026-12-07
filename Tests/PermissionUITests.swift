@@ -251,6 +251,39 @@ final class PermissionUITests: XCTestCase {
         screenshot.name = "Year in sleep"; screenshot.lifetime = .keepAlways; add(screenshot)
     }
 
+    func testDayShowsWakePositionAndDecisionEvidenceWhileHealthIsPaused() throws {
+        let app = XCUIApplication()
+        let end = Calendar.current.startOfDay(for: Date()).addingTimeInterval(8 * 3600).timeIntervalSinceReferenceDate
+        let opening = end - 1800, tap = end - 450
+        let record: [String: Any] = [
+            "id": UUID().uuidString, "block": 0, "arm": "Adaptive", "earliest": opening,
+            "latest": end, "allowance": 10, "fired": tap, "reason": "Recent Apple Watch Core estimate",
+            "closed": true, "decisionLog": [
+                "scheduledStart": opening + 120, "startedAt": opening + 122,
+                "firstEligibleCheck": end - 600, "eligibleChecks": 2,
+                "signals": ["deep", "core"], "triggerStageEnd": tap - 2
+            ] as [String: Any]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: [record]).map { String(format: "%02x", $0) }.joined()
+        app.launchArguments = ["-smartwake.healthDataPaused", "YES", "-wakewindow.trial.v1", "<" + data + ">"]
+        app.launch()
+        let open = app.buttons["open-results"].firstMatch
+        reveal(open, in: app)
+        open.tap()
+        let position = app.staticTexts["75% through the window"]
+        reveal(position, in: app)
+        XCTAssertTrue(position.exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["7 min 30 s before the deadline"].exists)
+        let details = app.descendants(matching: .any)["wake-decision-details"].firstMatch
+        reveal(details, in: app)
+        XCTAssertTrue(details.isHittable, app.debugDescription)
+        details.tap()
+        let stage = app.staticTexts["Triggering Core ended"].firstMatch
+        reveal(stage, in: app)
+        XCTAssertTrue(stage.exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Fresh Deep"].exists)
+    }
+
     func testHistoryComparesWakeTimingAndMorningRatings() throws {
         let app = XCUIApplication()
         let cal = Calendar.current

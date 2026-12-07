@@ -44,6 +44,14 @@ Simulator examples with synthetic sleep and ratings: [Day](docs/results-simulato
 4. On **AutoSleep** nights, Smart Wake stays silent. Set the same final time and window in AutoSleep, enable Light Sleep and turn Arousal off. The next morning enter the actual alarm time. Leave AutoSleep's alarm off on the other two nights. There is no integration with AutoSleep's private data.
 5. Rate grogginess within 30 minutes and note whether the assigned alarm woke you. Take the optional five-tap reaction check at a consistent interval after waking. Log daytime sleepiness 4–12 hours later. This brief reaction check has no clinical validation.
 
+## Why the watch tapped
+
+On the watch, open **Results → Day → Wake window results**. The dot shows where the tap was requested between your earliest and latest times. The time includes seconds. For example, a 7:45 tap in a 7:00–8:00 window is 75% through the window and 15 minutes before the deadline.
+
+**Decision details** shows when you armed the window, when watchOS was asked to start monitoring, when it actually started, and when an early tap became eligible. On Adaptive nights it records which signals the alarm saw during eligible checks. This distinguishes fresh Core, a brief Core segment, another stage, stale readings, an empty or failed query, and a paused Health connection. Core seen before eligibility is marked separately. The wrist model records research estimates alongside the decision. Historical sleep stages added later cannot influence a past alarm.
+
+**All alarm history → Adaptive timing** counts early and deadline taps across Adaptive nights, identifies deadlines with a zero early allowance, and shows unrecorded outcomes separately. Fixed alarms and first-night setup deliberately use the deadline. AutoSleep times are entered by the wearer. An alert timestamp records the request to watchOS. Your morning check-in records whether the tap woke you.
+
 ## How decisions change
 
 The initial limit is ten minutes early, within the selected bounds. The app compares Adaptive with Fixed and AutoSleep within each randomized block. All timely, confirmed morning ratings count, including Adaptive deadline nights. Only the Fixed comparison guides the next alarm. Expansion requires a mean benefit of at least one grogginess point, improvement in at least two thirds of rated pairs, and three actual early wakes with better mornings and equal or better daytime ratings. The limit can reach five minutes beyond the lower median successful lead. Three five-minute wins still allow at most ten minutes early. With sufficient evidence of poor outcomes the app favors the deadline, allowing a five-minute probe every fourth block. These are prototype thresholds.

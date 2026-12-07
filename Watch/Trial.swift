@@ -189,6 +189,51 @@ struct WristStageReading: Codable {
     let modelVersion: Int
 }
 
+// These are observations at decision time. Sleep stages that arrive after the
+// alarm belong to the sleep chart and cannot explain an earlier decision.
+enum WakeSignal: String, Codable, CaseIterable {
+    case waiting, empty, ambiguous, stale, awake, rem, deep, shortCore, other, core, failed, paused
+
+    var label: String {
+        switch self {
+        case .waiting: "Awaiting first stage update"
+        case .empty: "No Apple Watch stages available"
+        case .ambiguous: "Latest stage could not be resolved"
+        case .stale: "Stage outside the 30-second freshness limit"
+        case .awake: "Fresh Awake"
+        case .rem: "Fresh REM"
+        case .deep: "Fresh Deep"
+        case .shortCore: "Core lasted under 30 seconds"
+        case .other: "No specific eligible stage"
+        case .core: "Fresh Core for at least 30 seconds"
+        case .failed: "Stage query failed"
+        case .paused: "Health data paused"
+        }
+    }
+}
+
+struct WakeDecisionLog: Codable {
+    var scheduledStart: Date?
+    var startedAt: Date?
+    var firstEligibleCheck: Date?
+    var eligibleChecks = 0
+    var signals: Set<WakeSignal> = []
+    var coreBeforeEligibility: Date?
+    var triggerStageEnd: Date?
+    var pausedAtDeadline: Bool?
+
+    mutating func observe(_ signal: WakeSignal, at now: Date, for night: Night) {
+        guard let start = night.earlyWakeStart, now >= night.earliest, now < night.latest else { return }
+        if now < start {
+            if signal == .core { coreBeforeEligibility = now }
+            return
+        }
+        if firstEligibleCheck == nil { firstEligibleCheck = now }
+        eligibleChecks += 1
+        signals.insert(signal)
+    }
+}
+
 struct Night: Identifiable, Codable {
     var id = UUID()
     let block: Int
@@ -212,6 +257,7 @@ struct Night: Identifiable, Codable {
     var wristStageReadings: [WristStageReading]?
     var wristExpectedIntervals: Int?
     var wristIssue: String?
+    var decisionLog: WakeDecisionLog?
     var chimeStarted: Bool?
     var soundNotificationRequested: Bool?
     var diagnostic: String?
@@ -232,6 +278,48 @@ struct Night: Identifiable, Codable {
     }
 
     var earlyMinutes: Double? { fired.map { max(0, latest.timeIntervalSince($0) / 60) } }
+    var earlyWakeStart: Date? {
+        guard arm == .adaptive, allowance > 0 else { return nil }
+        return max(earliest, latest.addingTimeInterval(-Double(allowance) * 60))
+    }
+    var positionInWindow: Double? {
+        guard let fired, latest > earliest else { return nil }
+        return fired.timeIntervalSince(earliest) / latest.timeIntervalSince(earliest)
+    }
+    func isOverdueWithoutAlert(at now: Date) -> Bool {
+        arm != .benchmark && !closed && fired == nil && now.timeIntervalSince(latest) > Trial.deadlineGraceSeconds
+    }
+
+    var wakeExplanation: String {
+        guard fired != nil else {
+            if let reason { return reason }
+            if arm == .benchmark { return "Waiting for your AutoSleep wake time." }
+            if isOverdueWithoutAlert(at: Date()) {
+                if decisionLog?.scheduledStart != nil && decisionLog?.startedAt == nil {
+                    return "Monitoring was scheduled. The deadline passed without a recorded start or tap."
+                }
+                return "The deadline passed without a recorded tap."
+            }
+            return "No alert time recorded."
+        }
+        if arm == .benchmark { return "AutoSleep wake time entered by you." }
+        if reason == Trigger.core.rawValue { return "Apple Watch reported at least 30 seconds of recent Core sleep while an early tap was allowed." }
+        guard reason == Trigger.deadline.rawValue else { return reason ?? "Trigger reason was not recorded." }
+        if diagnostic == Self.firstNightName { return "First night always taps at the latest time." }
+        if diagnostic?.hasSuffix("-minute test") == true { return "The daytime test taps at its preset deadline." }
+        if arm == .fixed { return "Fixed was assigned to tap at the latest time for comparison." }
+        guard earlyWakeStart != nil else { return "The trial allowed zero minutes of early waking on this night." }
+        guard let log = decisionLog else { return "Deadline fallback. This older build did not record the decision checks." }
+        if log.signals.contains(.core) { return "A qualifying Core check was recorded before the deadline. The watch recorded no early tap." }
+        if let start = log.startedAt, start >= latest { return "The watch started monitoring at or after the deadline." }
+        if log.pausedAtDeadline == true { return "Health data was paused when the deadline arrived." }
+        guard log.eligibleChecks > 0 else { return "No decision check was recorded before the deadline during the eligible interval." }
+        if log.signals == [.waiting] { return "The watch received no stage update in time for an early tap." }
+        if log.signals.subtracting([.waiting]) == [.empty] { return "Apple Health returned no Watch stages in time for an early tap." }
+        if log.signals.subtracting([.waiting, .empty]) == [.failed] { return "The stage query failed and no qualifying reading reached the alarm." }
+        if log.signals.subtracting([.waiting, .empty]) == [.stale] { return "The available stages were too old to trigger an early tap." }
+        return "No eligible check found 30 seconds of fresh Core before the deadline."
+    }
     var usable: Bool {
         guard healthWasPaused != true, let fired, let ratedAt, grogginess != nil, wokeToAssignedAlarm == true else { return false }
         return fired >= earliest && fired <= latest.addingTimeInterval(10)
@@ -242,6 +330,32 @@ struct Night: Identifiable, Codable {
 struct Trial {
     // Keep two minutes of the 30-minute smart alarm session for delivering the deadline alert.
     static let liveMinutes = 28
+    static let deadlineGraceSeconds: TimeInterval = 60
+
+    struct AdaptiveTiming {
+        var early = 0
+        var deadline = 0
+        var deadlineWithoutAllowance = 0
+        var otherAlerts = 0
+        var closedWithoutAlert = 0
+        var overdueWithoutAlert = 0
+
+        init(_ nights: [Night], at now: Date = Date()) {
+            for night in nights where night.arm == .adaptive && night.diagnostic == nil {
+                guard let fired = night.fired else {
+                    if night.closed { closedWithoutAlert += 1 }
+                    else if night.isOverdueWithoutAlert(at: now) { overdueWithoutAlert += 1 }
+                    continue
+                }
+                if night.reason == Trigger.core.rawValue && fired >= night.earliest && fired < night.latest { early += 1 }
+                else if night.reason == Trigger.deadline.rawValue && fired >= night.latest {
+                    deadline += 1
+                    if night.earlyWakeStart == nil { deadlineWithoutAllowance += 1 }
+                }
+                else { otherAlerts += 1 }
+            }
+        }
+    }
 
     static func monitoringStart(earliest: Date, latest: Date) -> Date {
         max(earliest, latest.addingTimeInterval(-Double(liveMinutes * 60)))
@@ -338,13 +452,26 @@ struct PulseSnapshot: Codable {
 struct StageEstimate {
     let core: Bool
     let end: Date
+    var stage: String?
     func permitsEarlyWake(at now: Date) -> Bool {
-        core && (0...30).contains(now.timeIntervalSince(end))
+        signal(at: now) == .core
+    }
+
+    func signal(at now: Date) -> WakeSignal {
+        guard (0...30).contains(now.timeIntervalSince(end)) else { return .stale }
+        if core { return .core }
+        switch stage {
+        case "Awake": return .awake
+        case "REM": return .rem
+        case "Deep": return .deep
+        case "Core": return .shortCore
+        default: return .other
+        }
     }
 
     static func latest(in clean: [SleepBand], lastSampleEnd: Date?) -> Self? {
         guard let band = clean.last, band.end == lastSampleEnd else { return nil }
-        return Self(core: band.stage == "Core" && band.end.timeIntervalSince(band.start) >= 30, end: band.end)
+        return Self(core: band.stage == "Core" && band.end.timeIntervalSince(band.start) >= 30, end: band.end, stage: band.stage)
     }
 }
 
@@ -378,8 +505,7 @@ enum Trigger: String {
     static func decide(_ night: Night, at now: Date, core: Bool, healthDataPaused: Bool = false) -> Self? {
         guard !night.closed, night.fired == nil, night.arm != .benchmark, now >= night.earliest else { return nil }
         if now >= night.latest { return .deadline }
-        guard !healthDataPaused, night.arm == .adaptive, night.allowance > 0, core,
-              night.latest.timeIntervalSince(now) <= Double(night.allowance)*60 else { return nil }
+        guard !healthDataPaused, core, let start = night.earlyWakeStart, now >= start else { return nil }
         return .core
     }
 }

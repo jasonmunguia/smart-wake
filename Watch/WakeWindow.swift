@@ -621,6 +621,7 @@ struct TrialResults: View {
     var body: some View {
         List {
             Section("Learning") {
+                AdaptiveTimingSummary(nights: alarm.nights)
                 ForEach([Arm.fixed, .benchmark], id: \.self) { other in
                     let scores = Trial.comparisons(alarm.nights, against: other)
                     VStack(alignment: .leading) {
@@ -652,7 +653,7 @@ struct TrialResults: View {
             ForEach((alarm.nights + alarm.diagnostics.filter { !$0.isLegacyBatteryBaseline }).sorted { ($0.armedAt ?? $0.earliest) > ($1.armedAt ?? $1.earliest) }) { n in
                 Section(n.latest.formatted(date: .abbreviated, time: .omitted)) {
                     Text(n.diagnostic ?? n.arm.rawValue)
-                    if let reason = n.reason { Text(reason) }
+                    NavigationLink("Wake decision") { WakeDecisionDetail(night: n) }
                     if let a = n.batteryStart, let b = n.batteryEnd, let start = n.armedAt, let end = n.batteryEndAt {
                         Text(String(format: "Battery %d%% → %d%% over %.1f hr", a, b, end.timeIntervalSince(start)/3600))
                     }
@@ -685,18 +686,12 @@ struct TrialResults: View {
                             } else { Text("Too few recent or baseline readings for a comparison.") }
                         } else { Text("No recent heart-rate readings available at the tap.") }
                     }
-                    if n.reason == Trigger.deadline.rawValue, let fired = n.fired {
-                        Text(String(format: "Tap requested %+.1f sec from deadline", fired.timeIntervalSince(n.latest)))
-                    }
                     if let onset = n.estimatedOnset, let minutes = n.observedSleepMinutes {
                         Text("Estimated onset " + onset.formatted(date: .omitted, time: .shortened) + " · " + String(minutes) + " min observed asleep")
                     }
-                    if let fired = n.fired {
-                        Text(fired.formatted(date: .omitted, time: .shortened))
-                        if n.diagnostic == nil {
-                            NavigationLink("Sleep stages") { ScrollView { SleepTimeline(night: n).padding(.horizontal, 6) } }
-                            NavigationLink("Check-in") { Outcome(id: n.id) }
-                        }
+                    if n.fired != nil && n.diagnostic == nil {
+                        NavigationLink("Sleep stages") { ScrollView { SleepTimeline(night: n).padding(.horizontal, 6) } }
+                        NavigationLink("Check-in") { Outcome(id: n.id) }
                     }
                 }
             }

@@ -210,4 +210,77 @@ for scale in ResultsPeriod.allCases {
     check(scale.move(from: previous, by: 1, now: dec1, calendar: cal) == dec1, "next " + scale.rawValue + " reverses a page")
     check(scale.move(from: dec1, by: 1, now: dec1, calendar: cal) == dec1, "no future " + scale.rawValue)
 }
+// Replay what the alarm knew at each decision, including a window spanning midnight.
+let opening = ISO8601DateFormatter().date(from: "2026-12-11T07:45:00Z")!
+let closing = opening.addingTimeInterval(5400)
+var trialNight = Night(block: 0, arm: .adaptive, earliest: opening, latest: closing, allowance: 10)
+let allowed = closing.addingTimeInterval(-600)
+check(trialNight.earlyWakeStart == allowed, "90-minute window with only the last 10 eligible")
+var decision = WakeDecisionLog(scheduledStart: closing.addingTimeInterval(-1680), startedAt: closing.addingTimeInterval(-1678))
+decision.observe(.core, at: allowed.addingTimeInterval(-45), for: trialNight)
+check(decision.coreBeforeEligibility == allowed.addingTimeInterval(-45) && decision.eligibleChecks == 0, "pre-allowance Core recorded outside eligible checks")
+decision.observe(.stale, at: allowed, for: trialNight)
+decision.observe(.deep, at: allowed.addingTimeInterval(10), for: trialNight)
+let earlyTap = closing.addingTimeInterval(-540)
+let fresh = StageEstimate.latest(in: [SleepBand(start: earlyTap.addingTimeInterval(-35), end: earlyTap, stage: "Core")], lastSampleEnd: earlyTap)!
+let observedSignal = fresh.signal(at: earlyTap)
+decision.observe(observedSignal, at: earlyTap, for: trialNight)
+check(Trigger.decide(trialNight, at: earlyTap, core: observedSignal == .core) == .core, "overnight replay actually takes the early branch")
+decision.triggerStageEnd = fresh.end
+trialNight.fired = earlyTap
+trialNight.reason = Trigger.core.rawValue
+trialNight.decisionLog = decision
+check(decision.eligibleChecks == 3 && decision.firstEligibleCheck == allowed && decision.signals == [.stale, .deep, .core], "only eligible observations contribute to the reason")
+check(abs(trialNight.positionInWindow! - 0.9) < 0.00001 && trialNight.wakeExplanation.contains("Core sleep"), "early tap placed 90 percent through entire overnight window")
+let roundTrip = try! JSONDecoder().decode(Night.self, from: JSONEncoder().encode(trialNight))
+check(roundTrip.decisionLog?.triggerStageEnd == earlyTap && roundTrip.decisionLog?.signals == decision.signals, "decision evidence survives relaunch")
+var held = trialNight
+held.fired = nil
+held.reason = nil
+var missedCore = WakeDecisionLog(startedAt: opening)
+for signal in [WakeSignal.waiting, .empty, .stale] { missedCore.observe(signal, at: allowed, for: held) }
+missedCore.observe(.core, at: closing, for: held)
+check(!missedCore.signals.contains(.core) && missedCore.eligibleChecks == 3, "deadline and retrospective stages cannot change the eligible history")
+check(Trigger.decide(held, at: closing, core: true) == .deadline, "deadline takes priority even if a fresh stage arrives exactly then")
+held.fired = closing.addingTimeInterval(13)
+held.reason = Trigger.deadline.rawValue
+held.decisionLog = missedCore
+check(held.positionInWindow! > 1 && held.wakeExplanation.contains("too old"), "late request retains signed timing and stale evidence")
+for (signals, words): (Set<WakeSignal>, String) in [([.waiting], "no stage update"), ([.waiting, .empty], "returned no"), ([.waiting, .failed], "query failed"), ([.rem, .shortCore], "No eligible check")] {
+    held.decisionLog?.signals = signals
+    check(held.wakeExplanation.contains(words), "deadline explanation for " + words)
+}
+held.decisionLog?.pausedAtDeadline = true
+check(held.wakeExplanation.contains("paused"), "paused at deadline distinguished from a past pause")
+held.decisionLog?.signals = [.core]
+check(held.wakeExplanation.contains("recorded no early tap"), "a qualifying check without an early tap is flagged")
+held.decisionLog?.signals = [.waiting]
+held.decisionLog?.startedAt = closing.addingTimeInterval(4)
+check(held.wakeExplanation.contains("started monitoring"), "late runtime identified before interpreting absent data")
+held.decisionLog = nil
+let olderDeadline = try JSONDecoder().decode(Night.self, from: JSONEncoder().encode(held))
+check(olderDeadline.decisionLog == nil && olderDeadline.wakeExplanation.contains("older build"), "older deadline never acquires invented samples")
+var zero = Night(block: 2, arm: .adaptive, earliest: opening, latest: closing, allowance: 0)
+zero.fired = closing; zero.reason = Trigger.deadline.rawValue
+check(zero.earlyWakeStart == nil && zero.wakeExplanation.contains("zero minutes"), "learned zero allowance differs from missing stages")
+var cancelled = trialNight
+cancelled.fired = nil; cancelled.reason = "Switched off"; cancelled.closed = true
+check(cancelled.positionInWindow == nil && cancelled.wakeExplanation == "Switched off", "cancelled night has no wake marker")
+var unexplained = trialNight
+unexplained.reason = nil
+var first = setupNight
+first.fired = first.latest; first.reason = Trigger.deadline.rawValue
+var fixed = Night(block: 0, arm: .fixed, earliest: opening, latest: closing, allowance: 10)
+fixed.fired = closing; fixed.reason = Trigger.deadline.rawValue
+var benchmark = Night(block: 0, arm: .benchmark, earliest: opening, latest: closing, allowance: 10)
+benchmark.fired = earlyTap
+let counts = Trial.AdaptiveTiming([first, fixed, benchmark, roundTrip, held, zero, cancelled, unexplained])
+check(counts.early == 1 && counts.deadline == 2 && counts.deadlineWithoutAllowance == 1 && counts.closedWithoutAlert == 1 && counts.otherAlerts == 1, "only actual Adaptive alerts classify as early or deadline")
+var pending = Night(block: 0, arm: .adaptive, earliest: opening, latest: closing, allowance: 10)
+pending.decisionLog = WakeDecisionLog(scheduledStart: opening)
+check(Trial.AdaptiveTiming([pending], at: closing).overdueWithoutAlert == 0 &&
+      Trial.AdaptiveTiming([pending], at: closing.addingTimeInterval(61)).overdueWithoutAlert == 1, "a scheduled session with no alert is visible after the grace period")
+check(first.wakeExplanation.contains("First night") && fixed.wakeExplanation.contains("Fixed") && benchmark.wakeExplanation.contains("entered by you"), "benchmark and presets attributed individually")
+check(StageEstimate.latest(in: [band(-29,0,"Core")], lastSampleEnd: now)?.signal(at: now) == .shortCore, "short Core shown distinctly")
+check(StageEstimate.latest(in: [band(-30,0,"REM")], lastSampleEnd: now)?.signal(at: now) == .rem, "fresh REM shown distinctly")
 print("Passed " + String(count) + " checks.")
