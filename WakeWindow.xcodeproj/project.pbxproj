@@ -16,6 +16,7 @@
 		6BAED88DABCFEF00BC71C9CE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		71062F1A68A1D8D751E40B87 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */; };
 		7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7243DDE1FEF728BACF248126 /* WakeWindow.swift */; };
+		22D8141195824CF8AD8B9E01 /* SleepResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22D8141195824CF8AD8B9E02 /* SleepResults.swift */; };
 		BDA1F962394DF18703E11A45 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7243B36A16DEFB7BA647CB7 /* Foundation.framework */; };
 		C0408D6C2C62B1492C15080F /* Alarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FB624C78B3E57AAF389A80D /* Alarm.swift */; };
 		EB0909043BB945298FA038D2 /* WristObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0909043BB945298FA038D2 /* WristObserver.swift */; };
@@ -63,6 +64,7 @@
 		FB0909043BB945298FA038D3 /* watch-stage-v1.json */ = {isa = PBXFileReference; includeInIndex = 1; path = "../research/sleep-staging/watch-stage-v1.json"; sourceTree = "<group>"; };
 		6E8823CC5BF441B69AA8F35D /* WatchSettingsNavigation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchSettingsNavigation.swift; path = Tests/WatchSettingsNavigation.swift; sourceTree = "<group>"; };
 		7243DDE1FEF728BACF248126 /* WakeWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeWindow.swift; sourceTree = "<group>"; };
+		22D8141195824CF8AD8B9E02 /* SleepResults.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepResults.swift; sourceTree = "<group>"; };
 		8FB624C78B3E57AAF389A80D /* Alarm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Alarm.swift; sourceTree = "<group>"; };
 		FB0909043BB945298FA038D2 /* WristObserver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WristObserver.swift; sourceTree = "<group>"; };
 		FB0909043BB945298FA038D1 /* MotionStage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MotionStage.swift; sourceTree = "<group>"; };
@@ -109,6 +111,7 @@
 				FB0909043BB945298FA038D1 /* MotionStage.swift */,
 				454159A3CEEFE8CA669D4E52 /* Trial.swift */,
 				7243DDE1FEF728BACF248126 /* WakeWindow.swift */,
+				22D8141195824CF8AD8B9E02 /* SleepResults.swift */,
 				336353EF98377F74079FC99A /* PrivacyInfo.xcprivacy */,
 				542540B777AC19465CAAC168 /* sunrise-banner.jpg */,
 				FB0909043BB945298FA038D3 /* watch-stage-v1.json */,
@@ -288,6 +291,7 @@
 				EB0909043BB945298FA038D1 /* MotionStage.swift in Sources */,
 				448D9BB91E041A3BC080A74F /* Trial.swift in Sources */,
 				7AA6419AD5CDA03668BC836D /* WakeWindow.swift in Sources */,
+				22D8141195824CF8AD8B9E01 /* SleepResults.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -324,7 +328,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				MARKETING_VERSION = 0.1;
@@ -451,7 +455,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Smart Wake";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -551,7 +555,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				MARKETING_VERSION = 0.1;
@@ -573,7 +577,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = SmartWake.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Phone/CompanionWatchInfo.plist;
 				MARKETING_VERSION = 0.1;

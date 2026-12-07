@@ -634,20 +634,7 @@ struct Reaction: View {
     }
 }
 
-struct Results: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                LatestSleep(compact: false)
-                NavigationLink { TrialResults() } label: {
-                    Label("Alarm history & comparisons", systemImage: "clock.arrow.circlepath")
-                }
-            }.padding(.horizontal, 6)
-        }.navigationTitle("Results").toolbarTitleDisplayMode(.inline)
-    }
-}
-
-private struct TrialResults: View {
+struct TrialResults: View {
     @ObservedObject var alarm = Alarm.shared
     var body: some View {
         List {
@@ -759,7 +746,7 @@ private struct LatestSleep: View {
     }
 }
 
-private struct ExampleSleepChart: View {
+struct ExampleSleepChart: View {
     let compact: Bool
     // Relative intervals for the labeled empty-state example only.
     static let stages: [SleepBand] = {
@@ -824,7 +811,7 @@ struct SleepTimeline: View {
     }
 }
 
-private func sleepTime(_ seconds: Double) -> String {
+func sleepTime(_ seconds: Double) -> String {
     let minutes = max(0, Int((seconds / 60).rounded()))
     return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
 }
@@ -865,7 +852,7 @@ private struct SleepScoreDetails: View {
     }
 }
 
-private struct StageChart: View {
+struct StageChart: View {
     let bands: [SleepBand]
     let wake: Date?
     let compact: Bool
@@ -873,8 +860,10 @@ private struct StageChart: View {
     var isAlarmExcerpt = false
     @State private var selected: String?
     @AppStorage("smartwake.scoreGoalMinutes") private var goal = SleepScore.defaultGoalMinutes
-    private let labels = ["Deep", "Core", "REM", "Awake"]
-    private let colors: [Color] = [.indigo, .blue, .cyan, .orange]
+    static let names = ["Deep", "Core", "REM", "Awake"]
+    static let palette: [Color] = [.indigo, .blue, .cyan, .orange]
+    private var labels: [String] { Self.names }
+    private var colors: [Color] { Self.palette }
     private let explanations = [
         "Deep is slow-wave sleep. It is usually harder to wake during this stage.",
         "Core is Apple’s name for lighter sleep. It normally fills much of the night.",
@@ -945,7 +934,6 @@ private struct StageChart: View {
                     let score = isExample ? nil : SleepScore(episode: bands, goalMinutes: goal)
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 1) {
-                            if !isExample { Text(last.end, format: .dateTime.month(.abbreviated).day()).font(.caption2).foregroundStyle(.secondary) }
                             Text(sleepTime(asleep))
                                 .font(.headline).monospacedDigit()
                             Text("asleep").font(.caption2).foregroundStyle(.secondary)

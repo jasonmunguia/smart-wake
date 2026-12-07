@@ -182,4 +182,28 @@ check(SleepScore(episode: [band(0, 7200, "Deep")], goalMinutes: 480) == nil, "sh
 check(SleepScore(episode: [band(0, 7200, "Core"), band(10800, 18000, "Deep")], goalMinutes: 480) == nil, "missing observations cannot earn continuity points")
 check(SleepScore(episode: [], goalMinutes: 480) == nil, "empty episode never gets a score")
 check(SleepScore(episode: [band(0, 36000, "Core")], goalMinutes: 480)?.total == 100, "duration caps at goal")
+// A day includes an overnight episode by wake date, even across the December boundary.
+let dec1 = cal.date(from: DateComponents(year: 2026, month: 12, day: 1))!
+let day1 = ResultsPeriod.day.interval(at: dec1, calendar: cal)
+func decemberBand(_ start: Int, _ end: Int, _ stage: String) -> SleepBand {
+    SleepBand(start: dec1.addingTimeInterval(Double(start) * 3600),
+              end: dec1.addingTimeInterval(Double(end) * 3600), stage: stage)
+}
+let recorded = [decemberBand(-2, 3, "Core"), decemberBand(3, 4, "Awake"), decemberBand(4, 7, "REM"),
+                decemberBand(13, 14, "Core"), decemberBand(22, 31, "Core")]
+let dayRows = RecordedSleepDay.mainSleeps(in: recorded, wakingIn: day1, keepBands: true, calendar: cal)
+check(dayRows.count == 1 && dayRows[0].secondsAsleep == 8 * 3600 && dayRows[0].bands.count == 3, "wake-date includes preceding month, ignores nap and awake time")
+check(dayRows.first?.stageSeconds == ["Core": 5*3600, "Awake": 3600, "REM": 3*3600], "range totals retain each stage and keep awake out of sleep time")
+let monthRows = RecordedSleepDay.mainSleeps(in: recorded, wakingIn: ResultsPeriod.month.interval(at: dec1, calendar: cal), keepBands: false, calendar: cal)
+check(monthRows.count == 2 && monthRows.allSatisfy { $0.bands.isEmpty }, "period summaries retain only recorded days and duration")
+check(RecordedSleepDay.mainSleeps(in: [decemberBand(1, 2, "Awake")], wakingIn: day1, keepBands: false, calendar: cal).isEmpty, "awake-only day has no fabricated sleep")
+let dst = cal.date(from: DateComponents(year: 2026, month: 3, day: 8))!
+check(ResultsPeriod.day.interval(at: dst, calendar: cal).duration == 23 * 3600, "spring-forward day uses the local calendar")
+for scale in ResultsPeriod.allCases {
+    let current = scale.interval(at: dec1, calendar: cal)
+    let previous = scale.move(from: dec1, by: -1, now: dec1, calendar: cal)
+    check(scale.interval(at: previous, calendar: cal).end == current.start, "previous " + scale.rawValue + " meets period boundary")
+    check(scale.move(from: previous, by: 1, now: dec1, calendar: cal) == dec1, "next " + scale.rawValue + " reverses a page")
+    check(scale.move(from: dec1, by: 1, now: dec1, calendar: cal) == dec1, "no future " + scale.rawValue)
+}
 print("Passed " + String(count) + " checks.")

@@ -95,6 +95,64 @@ struct SleepBand: Equatable, Identifiable {
     }
 }
 
+enum ResultsPeriod: String, CaseIterable {
+    case day = "Day", week = "Week", month = "Month", year = "Year"
+
+    var component: Calendar.Component {
+        switch self {
+        case .day: return .day
+        case .week: return .weekOfYear
+        case .month: return .month
+        case .year: return .year
+        }
+    }
+
+    func interval(at date: Date, calendar: Calendar = .current) -> DateInterval {
+        calendar.dateInterval(of: component, for: date)!
+    }
+
+    func move(from date: Date, by step: Int, now: Date, calendar: Calendar = .current) -> Date {
+        let page = calendar.date(byAdding: component, value: step, to: date) ?? date
+        return interval(at: page, calendar: calendar).start >= interval(at: now, calendar: calendar).start ? now : page
+    }
+}
+
+struct RecordedSleepDay: Identifiable {
+    let id: Date
+    let secondsAsleep: TimeInterval
+    let stageSeconds: [String: TimeInterval]
+    let bands: [SleepBand]
+
+    // Assign a whole episode to the local day it ended. Keep the longest sleep
+    // on that wake date so naps cannot replace or inflate the main sleep.
+    static func mainSleeps(in timeline: [SleepBand], wakingIn interval: DateInterval,
+                           keepBands: Bool, calendar: Calendar = .current) -> [Self] {
+        var days: [Date: Self] = [:]
+        var episode: [SleepBand] = []
+        func record() {
+            guard let wake = episode.last(where: { $0.stage != "Awake" })?.end,
+                  wake >= interval.start, wake < interval.end else { return }
+            var totals: [String: TimeInterval] = [:]
+            for band in episode {
+                totals[band.stage, default: 0] += band.end.timeIntervalSince(band.start)
+            }
+            let seconds = (totals["REM"] ?? 0) + (totals["Core"] ?? 0) + (totals["Deep"] ?? 0)
+            let day = calendar.startOfDay(for: wake)
+            guard seconds > 0, seconds > (days[day]?.secondsAsleep ?? 0) else { return }
+            days[day] = Self(id: day, secondsAsleep: seconds, stageSeconds: totals, bands: keepBands ? episode : [])
+        }
+        for band in timeline {
+            if let last = episode.last, band.start.timeIntervalSince(last.end) >= 3600 {
+                record()
+                episode.removeAll(keepingCapacity: true)
+            }
+            episode.append(band)
+        }
+        record()
+        return days.values.sorted { $0.id < $1.id }
+    }
+}
+
 /// A personal goal and continuity summary of one reconciled Apple Watch sleep episode.
 struct SleepScore {
     static let defaultGoalMinutes = 480

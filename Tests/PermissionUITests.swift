@@ -135,26 +135,104 @@ final class PermissionUITests: XCTestCase {
         XCTAssertNotEqual(last.value as? String, originalEnd)
     }
 
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.79))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.52))
+        for _ in 0..<14 {
+            if element.exists && element.isHittable { return }
+            start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+    }
+
     func testAlarmSoundLeadsToDaytimeTestWithoutReplay() {
         let app = windowApp()
         app.launch()
-        func reveal(_ element: XCUIElement) {
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.79))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.52))
-            for _ in 0..<14 {
-                if element.exists && element.isHittable { return }
-                start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
-            }
-        }
         let sound = app.descendants(matching: .any)["alarm-sound"].firstMatch
-        reveal(sound)
+        reveal(sound, in: app)
         XCTAssertTrue(sound.exists, app.debugDescription)
         XCTAssertFalse(app.buttons["Preview alert"].exists)
         XCTAssertFalse(app.buttons["Play again"].exists)
         let daytime = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Daytime test")).firstMatch
-        reveal(daytime)
+        reveal(daytime, in: app)
         daytime.tap()
         XCTAssertTrue(app.buttons["Start 2-minute test"].waitForExistence(timeout: 5))
+    }
+
+    func testBrowseRecordedDaysAndCalendarPeriods() {
+        let app = XCUIApplication()
+        app.launchArguments = ["SmartWakeResultsFixture"]
+        app.launch()
+        app.buttons["open-results"].firstMatch.tap()
+        let period = app.buttons["history-period"]
+        let previous = app.buttons["history-previous"]
+        let next = app.buttons["history-next"]
+        let score = app.buttons["sleep-score-details"]
+        XCTAssertTrue(score.waitForExistence(timeout: 8))
+        let today = period.label
+        XCTAssertFalse(next.isEnabled)
+        previous.tap()
+        XCTAssertNotEqual(period.label, today)
+        XCTAssertTrue(score.waitForExistence(timeout: 6))
+        previous.tap()
+        XCTAssertTrue(app.staticTexts["No recorded stages for this day."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Sample night"].exists)
+        next.tap()
+        XCTAssertTrue(score.waitForExistence(timeout: 6))
+        app.buttons["history-current"].tap()
+        XCTAssertEqual(period.label, today)
+        for name in ["Week", "Month", "Year"] {
+            period.tap()
+            let choice = app.buttons["history-" + name]
+            if !choice.isHittable { app.swipeUp() }
+            choice.tap()
+            XCTAssertTrue(period.label.hasPrefix(name + ","))
+            XCTAssertTrue(app.staticTexts["Average main sleep"].waitForExistence(timeout: 6))
+            let title = period.label
+            previous.tap()
+            XCTAssertNotEqual(title, period.label)
+            next.tap()
+            XCTAssertEqual(period.label, title)
+            XCTAssertFalse(next.isEnabled)
+        }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Year in sleep"; screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
+    func testHistoryComparesWakeTimingAndMorningRatings() throws {
+        let app = XCUIApplication()
+        let cal = Calendar.current
+        let year = cal.component(.year, from: Date()) - 1
+        let records: [[String: Any]] = ["Adaptive", "Fixed"].enumerated().map { i, arm in
+            let deadline = cal.date(from: DateComponents(year: year, month: 6, day: 10 + i, hour: 8))!.timeIntervalSinceReferenceDate
+            let fired = deadline - (i == 0 ? 720 : 0)
+            return ["id": UUID().uuidString, "block": 1, "arm": arm,
+                    "earliest": deadline - 1800, "latest": deadline, "allowance": 30,
+                    "fired": fired, "closed": true, "wokeToAssignedAlarm": true,
+                    "ratedAt": fired + 300, "grogginess": i == 0 ? 2 : 4]
+        }
+        let data = try JSONSerialization.data(withJSONObject: records).map { String(format: "%02x", $0) }.joined()
+        app.launchArguments = ["SmartWakeResultsFixture", "-wakewindow.trial.v1", "<" + data + ">"]
+        app.launch()
+        let open = app.buttons["open-results"].firstMatch
+        for _ in 0..<6 {
+            if open.exists && open.isHittable { break }
+            app.swipeDown()
+        }
+        XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
+        open.tap()
+        app.buttons["history-period"].tap()
+        let yearOption = app.buttons["history-Year"]
+        reveal(yearOption, in: app)
+        yearOption.tap()
+        app.buttons["history-previous"].tap()
+        let effect = app.staticTexts["2.0 points less groggy"].firstMatch
+        reveal(effect, in: app)
+        XCTAssertTrue(effect.exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["12 min earlier relative to deadline"].exists)
+        XCTAssertTrue(app.staticTexts["1 rated pair"].exists)
+        reveal(app.staticTexts["1 rated pair"].firstMatch, in: app)
+        let snapshot = XCTAttachment(screenshot: app.screenshot())
+        snapshot.name = "Wake-window comparison"; snapshot.lifetime = .keepAlways; add(snapshot)
     }
 
     func testResultsStagesAndScoreBreakdown() {
@@ -165,21 +243,19 @@ final class PermissionUITests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
         open.tap()
         let details = app.buttons["sleep-score-details"].firstMatch
-        func reveal(_ item: XCUIElement) {
-            for _ in 0..<8 {
-                if item.exists && item.isHittable { return }
-                app.swipeUp()
-            }
-        }
+        XCTAssertTrue(details.waitForExistence(timeout: 8))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.76))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.52))
+        start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
         let graph = XCTAttachment(screenshot: app.screenshot())
         graph.name = "Results stage timeline"; graph.lifetime = .keepAlways; add(graph)
-        reveal(details)
+        reveal(details, in: app)
         XCTAssertTrue(details.label.contains("61/100"), details.debugDescription)
         details.tap()
         let duration = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "32 / 70")).firstMatch
         XCTAssertTrue(duration.waitForExistence(timeout: 5), app.debugDescription)
         let shorter = app.buttons["Shorter sleep goal"].firstMatch
-        reveal(shorter)
+        reveal(shorter, in: app)
         XCTAssertTrue(shorter.isHittable, app.debugDescription)
         shorter.tap()
         let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "33 / 70")).firstMatch
@@ -188,11 +264,13 @@ final class PermissionUITests: XCTestCase {
         app.terminate()
         app.launch()
         open.tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 8), app.debugDescription)
         let rem = app.buttons["stage-REM"].firstMatch
-        reveal(rem)
+        reveal(rem, in: app)
+        XCTAssertTrue(rem.isHittable, app.debugDescription)
         rem.tap()
         let explanation = app.staticTexts["stage-explanation"]
-        reveal(explanation)
+        reveal(explanation, in: app)
         XCTAssertTrue(explanation.label.contains("rapid eye movement"), explanation.debugDescription)
         XCTAssertEqual(app.staticTexts["stage-share"].label, "19% of 3h 41m asleep")
     }

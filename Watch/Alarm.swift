@@ -595,6 +595,26 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         let end = min(Date(), fired.addingTimeInterval(5 * 60))
         return try await stageTimeline(from: start, to: end)
     }
+    @MainActor func sleepHistory(in period: DateInterval, for scale: ResultsPeriod) async throws -> [RecordedSleepDay] {
+        let now = Date()
+        let calendar = Calendar.current
+        let revision = healthRevision
+        var result: [RecordedSleepDay] = []
+        var start = period.start
+        // Limit the lifetime of raw HealthKit samples when browsing a whole year.
+        while start < min(period.end, now) {
+            try Task.checkCancellation()
+            guard !healthDataPaused, revision == healthRevision else { return [] }
+            let end = scale == .year ? min(period.end, ResultsPeriod.month.interval(at: start).end) : period.end
+            let from = calendar.date(byAdding: .day, value: -1, to: start)!
+            let until = min(now, calendar.date(byAdding: .day, value: 1, to: end)!)
+            let bands = try await stageTimeline(from: from, to: until)
+            result += RecordedSleepDay.mainSleeps(in: bands, wakingIn: DateInterval(start: start, end: end),
+                                                  keepBands: scale == .day)
+            start = end
+        }
+        return healthDataPaused || revision != healthRevision ? [] : result
+    }
     @MainActor private func stageTimeline(from start: Date, to end: Date) async throws -> [SleepBand] {
         guard !healthDataPaused, start < end else { return [] }
         let revision = healthRevision
