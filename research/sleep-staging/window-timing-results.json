@@ -1,0 +1,209 @@
+{
+  "window_minutes": 20,
+  "available_nights": 31,
+  "matched_nights": 31,
+  "minutes_before_lab_end": {
+    "0": {
+      "scored": 1092,
+      "correct": 544,
+      "accuracy": 0.4981684981684982,
+      "macro_f1": 0.3250405529199465,
+      "confusion_true_rows": [
+        [
+          32,
+          110,
+          4,
+          32
+        ],
+        [
+          4,
+          374,
+          33,
+          51
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          297,
+          9,
+          138
+        ]
+      ],
+      "predicted_light": 781,
+      "precision_light": 0.4788732394366197,
+      "deep_among_light": 0.0,
+      "window_labeled_epochs": 1192,
+      "pulse_and_motion": 1091,
+      "motion_only": 1,
+      "nights_scored": 30,
+      "simulated_early_calls": {
+        "nights": 31,
+        "early_calls": 0,
+        "stage_at_first_call": {},
+        "median_minutes_early_when_called": null,
+        "stage_at_deadline_all_nights": {
+          "wake": 6,
+          "unknown": 14,
+          "light": 6,
+          "REM": 5
+        }
+      }
+    },
+    "30": {
+      "scored": 1141,
+      "correct": 617,
+      "accuracy": 0.5407537248028046,
+      "macro_f1": 0.251636686888986,
+      "confusion_true_rows": [
+        [
+          5,
+          63,
+          0,
+          17
+        ],
+        [
+          20,
+          567,
+          69,
+          49
+        ],
+        [
+          0,
+          29,
+          1,
+          1
+        ],
+        [
+          4,
+          265,
+          7,
+          44
+        ]
+      ],
+      "predicted_light": 924,
+      "precision_light": 0.6136363636363636,
+      "deep_among_light": 0.031385281385281384,
+      "window_labeled_epochs": 1239,
+      "pulse_and_motion": 1141,
+      "motion_only": 0,
+      "nights_scored": 30,
+      "simulated_early_calls": {
+        "nights": 31,
+        "early_calls": 0,
+        "stage_at_first_call": {},
+        "median_minutes_early_when_called": null,
+        "stage_at_deadline_all_nights": {
+          "light": 15,
+          "REM": 11,
+          "wake": 5
+        }
+      }
+    },
+    "60": {
+      "scored": 1171,
+      "correct": 706,
+      "accuracy": 0.6029035012809565,
+      "macro_f1": 0.3345713187067264,
+      "confusion_true_rows": [
+        [
+          7,
+          18,
+          0,
+          1
+        ],
+        [
+          7,
+          640,
+          54,
+          95
+        ],
+        [
+          1,
+          45,
+          2,
+          0
+        ],
+        [
+          4,
+          225,
+          15,
+          57
+        ]
+      ],
+      "predicted_light": 928,
+      "precision_light": 0.6896551724137931,
+      "deep_among_light": 0.04849137931034483,
+      "window_labeled_epochs": 1239,
+      "pulse_and_motion": 1171,
+      "motion_only": 0,
+      "nights_scored": 30,
+      "simulated_early_calls": {
+        "nights": 31,
+        "early_calls": 0,
+        "stage_at_first_call": {},
+        "median_minutes_early_when_called": null,
+        "stage_at_deadline_all_nights": {
+          "REM": 7,
+          "light": 20,
+          "unknown": 1,
+          "deep": 2,
+          "wake": 1
+        }
+      }
+    },
+    "90": {
+      "scored": 1160,
+      "correct": 691,
+      "accuracy": 0.5956896551724138,
+      "macro_f1": 0.366823230859742,
+      "confusion_true_rows": [
+        [
+          4,
+          12,
+          0,
+          2
+        ],
+        [
+          10,
+          499,
+          20,
+          77
+        ],
+        [
+          0,
+          29,
+          2,
+          0
+        ],
+        [
+          2,
+          304,
+          13,
+          186
+        ]
+      ],
+      "predicted_light": 844,
+      "precision_light": 0.5912322274881516,
+      "deep_among_light": 0.034360189573459717,
+      "window_labeled_epochs": 1239,
+      "pulse_and_motion": 1160,
+      "motion_only": 0,
+      "nights_scored": 30,
+      "simulated_early_calls": {
+        "nights": 31,
+        "early_calls": 0,
+        "stage_at_first_call": {},
+        "median_minutes_early_when_called": null,
+        "stage_at_deadline_all_nights": {
+          "REM": 10,
+          "light": 21
+        }
+      }
+    }
+  }
+}

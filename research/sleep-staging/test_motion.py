@@ -1,12 +1,27 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 from motion_features import motion_features
+from pulse_outage import earlier_deadlines
 from watch_candidate import HISTORY_METRICS, replay, window_features
 
 
 class MotionTests(unittest.TestCase):
+    def test_earlier_deadlines_compare_complete_windows_on_the_same_nights(self):
+        frame = pd.DataFrame({"record": ["long"] * 220 + ["short"] * 219,
+                              "epoch": list(range(220)) + list(range(219))})
+        def selected(window, _):
+            self.assertEqual(window.record.unique().tolist(), ["long"])
+            self.assertEqual(len(window), 40)
+            return [window.epoch.iloc[0], window.epoch.iloc[-1]]
+        with patch("pulse_outage.watch_evaluation", side_effect=selected):
+            result = earlier_deadlines(frame, None)
+        self.assertEqual((result["matched_nights"], result["available_nights"]), (1, 2))
+        self.assertEqual(result["minutes_before_lab_end"],
+                         {"0": [180, 219], "30": [120, 159], "60": [60, 99], "90": [0, 39]})
+
     def setUp(self):
         t = np.arange(1200) / 10
         self.samples = np.column_stack([t, .01*np.sin(t), .03*np.cos(t), np.ones_like(t)])

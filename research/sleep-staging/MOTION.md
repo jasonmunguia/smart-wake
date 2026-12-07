@@ -61,6 +61,21 @@ Withholding pulse cost 5.2 percentage points on this replay. Actual gaps can coi
 
 Reproduce with the prepared study data and pinned Python environment by running `python pulse_outage.py /path/to/data`.
 
+## How the chosen wake time affects the result
+
+The final 20 minutes of the 31 SleepAccel recordings contained zero scored Deep intervals in the sparse-pulse replay. To test a wider range of morning stages, we moved the deadline 30, 60 and 90 minutes earlier on those same nights. Each 20-minute window starts with empty motion history. Predictions use samples timestamped through the end of each interval. Actual watch delivery delays require a separate test. The fitted watch model and early-call threshold match the original replay. All 31 recordings spanned all four windows.
+
+| Deadline before recording end | Correct stage / scored intervals | Accuracy | Scored Deep intervals | Early calls |
+| --- | ---: | ---: | ---: | ---: |
+| 0 min | 544 / 1,092 | 49.8% | 0 | 0 / 31 |
+| 30 min | 617 / 1,141 | 54.1% | 31 | 0 / 31 |
+| 60 min | 706 / 1,171 | 60.3% | 48 | 0 / 31 |
+| 90 min | 691 / 1,160 | 59.6% | 31 | 0 / 31 |
+
+Across the three earlier windows, the model labeled 103 of 110 lab-scored Deep intervals as Light. Its two-interval confidence threshold produced zero early calls at every offset. The offsets reuse participants, and a recording end is a proxy for a wake deadline. The next training experiment should address confusion between Deep and Light using the development participants. Evaluate the proposed decision rule on newly held-out people, reporting how often it calls early and how often those calls land in lab-scored Deep sleep. Wearer ratings answer the separate question of whether waking earlier helps the morning. [Per-window results](window-timing-results.json)
+
+Reproduce with `python pulse_outage.py /path/to/data --vary-deadline`.
+
 ## Verification record
 
 Two complete CPU fits from the prepared source data reproduced the metrics, fitted tree artifacts, neural-network parameters and exported watch weights. Replaying the first 20 minutes of a public SleepAccel recording through the unlabeled CSV interface matched the whole-night evaluation on all 40 stage calls and their scores within numerical tolerance. Nine Python tests, 86 Swift trial checks and eight Python-to-Swift feature and prediction comparisons passed. The watch simulator and iPhone companion builds embedded the same final watch model (SHA-256 `d351f720b2cbaf6022234f590faeae93961985a3a633285d6496546f4f90f813`). On December 6, 2026, the signed build installed on a physical Series 7, its bundled model matched the exported weights byte for byte, and the watch’s saved diagnostics confirmed that it had produced stage estimates. This hardware check verifies that inference runs on the watch. Stage accuracy on that wearer, battery consumption over repeated nights, and benefit versus a fixed alarm or AutoSleep still require field testing.

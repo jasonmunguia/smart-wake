@@ -1,4 +1,4 @@
-"""Evaluate the shipped fallback in external lab windows with every pulse withheld."""
+"""Replay the shipped watch model with changes to pulse availability or deadline timing."""
 import argparse
 import json
 from pathlib import Path
@@ -8,7 +8,24 @@ from motion_study import initial_split, records
 from watch_candidate import fit_watch, watch_evaluation
 
 
-def evaluate(data):
+def earlier_deadlines(sparse, models):
+    offsets = (0, 30, 60, 90)
+    window_epochs = 40  # 20 minutes of 30-second epochs, as in the original evaluation.
+    counts = sparse.groupby("record")["record"].transform("size")
+    cohort = sparse.loc[counts.ge(window_epochs + 2 * max(offsets))]
+    if cohort.empty:
+        raise ValueError("No recording covers all four windows")
+    from_end = cohort.groupby("record", sort=False).cumcount(ascending=False)
+    windows = {}
+    for minutes in offsets:
+        last = 2 * minutes
+        window = cohort.loc[from_end.ge(last) & from_end.lt(last + window_epochs)]
+        windows[str(minutes)] = watch_evaluation(window, models)
+    return {"window_minutes": 20, "available_nights": int(sparse.record.nunique()),
+            "matched_nights": int(cohort.record.nunique()), "minutes_before_lab_end": windows}
+
+
+def evaluate(data, *, vary_deadline=False):
     here = Path(__file__).resolve().parent
     study = json.loads((here / "motion-results.json").read_text())
     audit = json.loads((here / "audit-results.json").read_text())
@@ -29,6 +46,8 @@ def evaluate(data):
     reference = study["evaluation"]["sleepaccel_sparse"]["watch_final_20min"]
     if baseline["confusion_true_rows"] != reference["confusion_true_rows"] or sparse.record.nunique() != 31:
         raise ValueError("External lab replay differs from the saved evaluation")
+    if vary_deadline:
+        return earlier_deadlines(sparse, models)
     sparse["age_s"] = float("nan")
     outage = watch_evaluation(sparse, models)
     if outage["scored"] != baseline["scored"] or outage["pulse_and_motion"] != 0:
@@ -39,4 +58,7 @@ def evaluate(data):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
-    print(json.dumps(evaluate(parser.parse_args().data), indent=2, allow_nan=False))
+    parser.add_argument("--vary-deadline", action="store_true",
+                        help="Replay identical-length windows ending 0, 30, 60 and 90 minutes before lab recording end.")
+    args = parser.parse_args()
+    print(json.dumps(evaluate(args.data, vary_deadline=args.vary_deadline), indent=2, allow_nan=False))
