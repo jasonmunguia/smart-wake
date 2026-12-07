@@ -36,24 +36,23 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         return audibleNotificationsReady
     }
 
-    func requestAlarmSound(for night: Night? = nil) {
+    private func requestAlarmSound(for night: Night) {
         guard alarmSound else { return }
         Task { @MainActor in
-            let available = await checkSoundPermission(prompt: night == nil)
-            if let night, current?.id != night.id || current?.closed != false { return }
-            guard alarmSound else { return }
+            let available = await checkSoundPermission(prompt: false)
+            guard alarmSound, current?.id == night.id, current?.closed == false else { return }
             var submitted = false
             if available {
                 let content = UNMutableNotificationContent()
                 content.title = "Smart Wake"
-                content.body = night == nil ? "Alert preview" : (night?.diagnostic?.hasSuffix("-minute test") == true ? "Daytime alarm test." : "Time to wake up.")
+                content.body = night.diagnostic?.hasSuffix("-minute test") == true ? "Daytime alarm test." : "Time to wake up."
                 content.sound = .default
                 do {
-                    try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: night?.id.uuidString ?? "smartwake.preview", content: content, trigger: nil))
+                    try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: night.id.uuidString, content: content, trigger: nil))
                     submitted = true
                 } catch { notice = "Alarm sound unavailable." }
             }
-            if let night { update(night.id) { $0.soundNotificationRequested = submitted } }
+            update(night.id) { $0.soundNotificationRequested = submitted }
             #if DEBUG
             print("Watch accepted sound notification = " + String(submitted)); fflush(stdout)
             #endif

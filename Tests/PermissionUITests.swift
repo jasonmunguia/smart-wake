@@ -135,6 +135,28 @@ final class PermissionUITests: XCTestCase {
         XCTAssertNotEqual(last.value as? String, originalEnd)
     }
 
+    func testAlarmSoundLeadsToDaytimeTestWithoutReplay() {
+        let app = windowApp()
+        app.launch()
+        func reveal(_ element: XCUIElement) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.79))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.52))
+            for _ in 0..<14 {
+                if element.exists && element.isHittable { return }
+                start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+            }
+        }
+        let sound = app.descendants(matching: .any)["alarm-sound"].firstMatch
+        reveal(sound)
+        XCTAssertTrue(sound.exists, app.debugDescription)
+        XCTAssertFalse(app.buttons["Preview alert"].exists)
+        XCTAssertFalse(app.buttons["Play again"].exists)
+        let daytime = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Daytime test")).firstMatch
+        reveal(daytime)
+        daytime.tap()
+        XCTAssertTrue(app.buttons["Start 2-minute test"].waitForExistence(timeout: 5))
+    }
+
     func testResultsStagesAndScoreBreakdown() {
         let app = XCUIApplication()
         app.launchArguments = ["SmartWakeResultsFixture"]
@@ -172,6 +194,7 @@ final class PermissionUITests: XCTestCase {
         let explanation = app.staticTexts["stage-explanation"]
         reveal(explanation)
         XCTAssertTrue(explanation.label.contains("rapid eye movement"), explanation.debugDescription)
+        XCTAssertEqual(app.staticTexts["stage-share"].label, "19% of 3h 41m asleep")
     }
 
     func testExampleNeverDisplaysAPersonalScore() {

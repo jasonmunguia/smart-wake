@@ -19,7 +19,6 @@ struct Home: View {
     @ObservedObject var alarm = Alarm.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var editing: WakeWindow?
-    @State private var playedTap = false
     var body: some View {
         NavigationStack {
           ScrollViewReader { scroll in
@@ -101,15 +100,9 @@ struct Home: View {
                 }
                 Section {
                     Toggle("Alarm sound", isOn: $alarm.alarmSound).tint(.green)
+                        .accessibilityIdentifier("alarm-sound")
                     if alarm.alarmSound && !alarm.audibleNotificationsReady {
                         Button("Allow alarm sound") { Task { await alarm.checkSoundPermission(prompt: true) } }
-                    }
-                    Button {
-                        WKInterfaceDevice.current().play(.notification)
-                        alarm.requestAlarmSound()
-                        playedTap = true
-                    } label: {
-                        Label(playedTap ? "Play again" : "Preview alert", systemImage: "hand.tap")
                     }
                 }
                 if alarm.current?.closed != false {
@@ -889,6 +882,56 @@ private struct StageChart: View {
         "Awake marks periods your watch estimated you were awake."
     ]
 
+    // Keep transitions centered on the actual boundary. Each shoulder uses at
+    // most one third of either neighbor so even a short stage retains a plateau.
+    private func roundedTrace(_ proxy: ChartProxy) -> some View {
+        GeometryReader { geometry in
+            if let frame = proxy.plotFrame {
+                let plot = geometry[frame]
+                Canvas { context, _ in
+                    struct Strip {
+                        let band: SleepBand
+                        let x0, x1, y: CGFloat
+                        let color: Color
+                        var width: CGFloat { x1 - x0 }
+                    }
+                    let strips: [Strip] = bands.compactMap { band in
+                        guard let i = labels.firstIndex(of: band.stage),
+                              let x0 = proxy.position(forX: band.start), let x1 = proxy.position(forX: band.end),
+                              let y = proxy.position(forY: i) else { return nil }
+                        return Strip(band: band, x0: x0, x1: x1, y: y, color: colors[i])
+                    }
+                    func shoulder(_ left: Strip, _ right: Strip) -> CGFloat {
+                        guard left.band.end == right.band.start else { return 0 }
+                        return min(compact ? 3 : 8, min(left.width, right.width) / 3)
+                    }
+                    for (index, strip) in strips.enumerated() {
+                        let previous = index > 0 ? strips[index - 1] : strip
+                        let next = index + 1 < strips.count ? strips[index + 1] : strip
+                        let lead = shoulder(previous, strip)
+                        let trail = shoulder(strip, next)
+                        var path = Path()
+                        path.move(to: CGPoint(x: strip.x0, y: lead > 0 ? (previous.y + strip.y) / 2 : strip.y))
+                        if lead > 0 {
+                            path.addQuadCurve(to: CGPoint(x: strip.x0 + lead, y: strip.y),
+                                              control: CGPoint(x: strip.x0 + lead / 2, y: strip.y))
+                        }
+                        path.addLine(to: CGPoint(x: strip.x1 - trail, y: strip.y))
+                        if trail > 0 {
+                            path.addQuadCurve(to: CGPoint(x: strip.x1, y: (strip.y + next.y) / 2),
+                                              control: CGPoint(x: strip.x1 - trail / 2, y: strip.y))
+                        }
+                        let color = strip.color.opacity(selected == nil || selected == strip.band.stage ? 1 : 0.25)
+                        context.stroke(path, with: .color(color),
+                                       style: StrokeStyle(lineWidth: compact ? 2 : 4, lineCap: .butt, lineJoin: .round))
+                    }
+                }
+                .frame(width: plot.width, height: plot.height)
+                .position(x: plot.midX, y: plot.midY)
+            }
+        }.accessibilityHidden(true).allowsHitTesting(false)
+    }
+
     var body: some View {
         if let first = bands.first, let last = bands.last {
             let lower = min(first.start, wake ?? first.start)
@@ -896,13 +939,14 @@ private struct StageChart: View {
             let totals = Dictionary(grouping: bands, by: \.stage).mapValues { intervals in
                 intervals.reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
             }
+            let asleep = labels.dropLast().reduce(0.0) { $0 + (totals[$1] ?? 0) }
             VStack(alignment: .leading, spacing: compact ? 0 : 6) {
                 if !compact && !isAlarmExcerpt {
                     let score = isExample ? nil : SleepScore(episode: bands, goalMinutes: goal)
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 1) {
                             if !isExample { Text(last.end, format: .dateTime.month(.abbreviated).day()).font(.caption2).foregroundStyle(.secondary) }
-                            Text(sleepTime(labels.dropLast().reduce(0) { $0 + (totals[$1] ?? 0) }))
+                            Text(sleepTime(asleep))
                                 .font(.headline).monospacedDigit()
                             Text("asleep").font(.caption2).foregroundStyle(.secondary)
                         }
@@ -923,19 +967,12 @@ private struct StageChart: View {
                     }
                 }
                 Chart {
-                    ForEach(Array(bands.enumerated()), id: \.element.id) { position, band in
+                    // Native chart marks expose the exact intervals to VoiceOver.
+                    ForEach(bands) { band in
                         if let i = labels.firstIndex(of: band.stage) {
-                            if position > 0, bands[position-1].end == band.start,
-                               let previous = labels.firstIndex(of: bands[position-1].stage), previous != i {
-                                RuleMark(x: .value("Transition", band.start),
-                                         yStart: .value("From", previous), yEnd: .value("To", i))
-                                .foregroundStyle(Color.secondary.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1))
-                                .accessibilityHidden(true)
-                            }
                             RuleMark(xStart: .value("Start", band.start), xEnd: .value("End", band.end),
                                      y: .value("Stage", i))
-                                .foregroundStyle(colors[i].opacity(selected == nil || selected == band.stage ? 1 : 0.25))
-                                .lineStyle(StrokeStyle(lineWidth: compact ? 2 : 5, lineCap: .butt))
+                                .foregroundStyle(Color.clear)
                                 .accessibilityLabel(band.stage)
                         }
                     }
@@ -955,6 +992,7 @@ private struct StageChart: View {
                     }
                 }
                 .chartXAxis(.hidden)
+                .chartBackground { proxy in roundedTrace(proxy) }
                 .frame(height: compact ? 14 : 92).accessibilityHidden(compact)
                 if !compact {
                     HStack {
@@ -986,6 +1024,11 @@ private struct StageChart: View {
                                 .accessibilityHint("Highlight this stage and read its meaning")
                                 .accessibilityIdentifier("stage-" + stage)
                         }
+                    }
+                    if let selected, selected != "Awake", asleep > 0 {
+                        let share = ((totals[selected] ?? 0) / asleep).formatted(.percent.precision(.fractionLength(0)))
+                        Text(share + " of " + sleepTime(asleep) + " asleep").font(.caption.bold())
+                            .accessibilityIdentifier("stage-share")
                     }
                     Text(selected.flatMap { labels.firstIndex(of: $0) }.map { explanations[$0] } ?? "Tap a stage to highlight it.")
                         .font(.caption2).foregroundStyle(.secondary).accessibilityIdentifier("stage-explanation")
