@@ -2,6 +2,9 @@ Smart Wake
 Copyright © 2026 Jason Munguia
 https://github.com/jasonmunguia/smart-wake
 
-This notice covers Jason Munguia’s original contributions. The BIDSleep and
+Jason Munguia’s original contributions are licensed under the Apache License,
+Version 2.0. See LICENSE.
+
+The BIDSleep and
 SleepAccel datasets are credited to their authors in research/sleep-staging/README.md
 and are distributed separately by PhysioNet under ODC-By 1.0.
