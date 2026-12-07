@@ -5,12 +5,13 @@ final class PermissionUITests: XCTestCase {
     func testBlockedSwitch() throws { try verifyBlocked("Enable window") }
 
     #if targetEnvironment(simulator)
-    private func windowApp(start: Int = 425, end: Int = 450) -> XCUIApplication {
+    private func windowApp(start: Int = 425, end: Int = 450, measurements: String = "[]") -> XCUIApplication {
         let app = XCUIApplication()
         let preset = #"[{"id":"A1367D24-F155-43C1-A15D-893E180B8D95","start":\#(start),"end":\#(end)}]"#
         let data = preset.utf8.map { String(format: "%02x", $0) }.joined()
+        let history = measurements.utf8.map { String(format: "%02x", $0) }.joined()
         app.launchArguments += ["-smartwake.windows.v1", "<" + data + ">",
-                                "-wakewindow.trial.v1", "<5b5d>", "-smartwake.measurements.v1", "<5b5d>"]
+                                "-wakewindow.trial.v1", "<5b5d>", "-smartwake.measurements.v1", "<" + history + ">"]
         return app
     }
 
@@ -156,6 +157,21 @@ final class PermissionUITests: XCTestCase {
         reveal(daytime, in: app)
         daytime.tap()
         XCTAssertTrue(app.buttons["Start 2-minute test"].waitForExistence(timeout: 5))
+    }
+
+    func testUnfinishedBatteryReadingLeavesDaytimeTestAvailable() {
+        let readings = #"[{"id":"13F52C79-C04E-4D34-A41F-BBD8D410DE96","diagnostic":"Battery baseline","block":-1,"arm":"Fixed","earliest":100,"latest":220,"allowance":0,"closed":false}]"#
+        let app = windowApp(measurements: readings)
+        app.launch()
+        let daytime = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Daytime test")).firstMatch
+        reveal(daytime, in: app)
+        XCTAssertTrue(daytime.isHittable, app.debugDescription)
+        XCTAssertFalse(app.buttons["Finish reading"].exists)
+        XCTAssertFalse(app.buttons["Battery baseline"].exists)
+        daytime.tap()
+        let start = app.buttons["Start 2-minute test"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.isEnabled)
     }
 
     func testBrowseRecordedDaysAndCalendarPeriods() {

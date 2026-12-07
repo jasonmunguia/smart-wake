@@ -229,6 +229,7 @@ struct Night: Identifiable, Codable {
     var afternoon: Int?
     var reactionMS: Int?
     var reactionAt: Date?
+    var isLegacyBatteryBaseline: Bool { diagnostic == "Battery baseline" }
     static let firstNightName = "First night"
     static func firstNight(window: WakeWindow, earliest: Date, latest: Date, armedAt: Date, battery: Int?) -> Self {
         Self(block: -1, arm: .fixed, earliest: earliest, latest: latest, allowance: 0, windowID: window.id,

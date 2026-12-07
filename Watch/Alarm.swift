@@ -99,7 +99,7 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
                 }
             }
             let minutes = ProcessInfo.processInfo.arguments.contains("SmartWakeOneMinute") ? 1 : 2
-            startMeasurement(baseline: false, minutes: minutes)
+            startDaytimeTest(minutes: minutes)
         }
     }
     #endif
@@ -261,15 +261,23 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
     private var unreadable = false
     override init() {
         super.init()
-        if let data = UserDefaults.standard.data(forKey: diagnosticsKey) {
-            do { diagnostics = try JSONDecoder().decode([Night].self, from: data) }
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: diagnosticsKey) {
+            do {
+                diagnostics = try JSONDecoder().decode([Night].self, from: data)
+                // Older builds left manual readings open until the wearer ended them.
+                let openBaselines = diagnostics.indices.filter { diagnostics[$0].isLegacyBatteryBaseline && !diagnostics[$0].closed }
+                if !openBaselines.isEmpty {
+                    for index in openBaselines { diagnostics[index].closed = true }
+                    defaults.set(try JSONEncoder().encode(diagnostics), forKey: diagnosticsKey)
+                }
+            }
             catch { unreadable = true; notice = "Saved measurements could not be read." }
         }
-        if let data = UserDefaults.standard.data(forKey: key) {
+        if let data = defaults.data(forKey: key) {
             do { nights = try JSONDecoder().decode([Night].self, from: data) }
             catch { unreadable = true; notice = "Saved trial could not be read. Scheduling paused." }
         }
-        let defaults = UserDefaults.standard
         // Older builds stored the user's confirmation only with first-night setup.
         if defaults.object(forKey: firstNightConfirmationKey) is Date {
             defaults.set(true, forKey: confirmedSleepAccessKey)
@@ -293,29 +301,24 @@ final class Alarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate 
         }
     }
     var current: Night? {
-        if let test = diagnostics.last, !test.closed { return test }
+        if let test = diagnostics.last(where: { !$0.isLegacyBatteryBaseline }), !test.closed { return test }
         return nights.last
     }
-    func startMeasurement(baseline: Bool, minutes: Int = 2) {
+    func startDaytimeTest(minutes: Int = 2) {
         guard (1...2).contains(minutes) else { return }
         guard !unreadable, session == nil, current?.closed != false else { return }
         let now = Date()
         let deadline = now.addingTimeInterval(Double(minutes * 60))
         let test = Night(block: -1, arm: .fixed, earliest: now, latest: deadline,
                          allowance: 0, armedAt: now, batteryStart: battery(),
-                         diagnostic: baseline ? "Battery baseline" : String(minutes) + "-minute test")
+                         diagnostic: String(minutes) + "-minute test")
         diagnostics.append(test)
         save()
-        notice = baseline ? "Record the end level here when you wake. Use your usual alarm." : "Lower your wrist until the alarm."
-        if !baseline { schedule(at: now.addingTimeInterval(2)) }
+        notice = "Lower your wrist until the alarm."
+        schedule(at: now.addingTimeInterval(2))
         #if DEBUG
-        if !baseline { print("Daytime test scheduled. Deadline \(deadline.ISO8601Format())."); fflush(stdout) }
+        print("Daytime test scheduled. Deadline \(deadline.ISO8601Format())."); fflush(stdout)
         #endif
-    }
-    func endBaseline() {
-        guard let n = current, n.diagnostic == "Battery baseline" else { return }
-        update(n.id) { $0.batteryEnd = battery(); $0.batteryEndAt = Date(); $0.closed = true }
-        notice = "Battery baseline saved."
     }
     func update(_ id: UUID, _ change: (inout Night) -> Void) {
         if let index = diagnostics.firstIndex(where: { $0.id == id }) {

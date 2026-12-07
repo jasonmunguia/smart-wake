@@ -75,10 +75,6 @@ struct Home: View {
                 }.accessibilityIdentifier("open-results")
                 if let n = alarm.current, !n.closed {
                     Section(n.diagnostic ?? n.arm.rawValue) {
-                        if n.diagnostic == "Battery baseline" {
-                            Text("Use your usual alarm. Finish this reading when you wake.")
-                            Button("Finish reading") { alarm.endBaseline() }
-                        } else {
                         Text(n.earliest.formatted(date: .abbreviated, time: .shortened))
                         Text("By " + n.latest.formatted(date: .omitted, time: .shortened))
                         if n.arm == .adaptive && alarm.healthDataPaused {
@@ -91,7 +87,6 @@ struct Home: View {
                             NavigationLink("Record AutoSleep wake") { BenchmarkLog(night: n) }
                         } else if let reason = n.reason { Text(reason) }
                         Button(n.fired == nil ? "Skip this night" : "Stop alarm") { alarm.finish("Skipped") }
-                        }
                     }
                 }
                 if !alarm.notice.isEmpty { Text(alarm.notice) }
@@ -109,18 +104,11 @@ struct Home: View {
                     NavigationLink("Daytime test") {
                         List {
                             Text("Wear your watch, start a test and lower your wrist.")
-                            Button("Start 1-minute test") { alarm.startMeasurement(baseline: false, minutes: 1) }
+                            Button("Start 1-minute test") { alarm.startDaytimeTest(minutes: 1) }
                                 .disabled(alarm.current?.closed == false)
-                            Button("Start 2-minute test") { alarm.startMeasurement(baseline: false) }
+                            Button("Start 2-minute test") { alarm.startDaytimeTest() }
                                 .disabled(alarm.current?.closed == false)
                         }.navigationTitle("Daytime test")
-                    }
-                    NavigationLink("Battery baseline") {
-                        List {
-                            Text("For an ordinary sleep-tracking night, use your usual alarm. Start at bedtime and finish on waking, before charging.")
-                            Button("Start reading") { alarm.startMeasurement(baseline: true) }
-                                .disabled(alarm.current?.closed == false)
-                        }.navigationTitle("Battery baseline")
                     }
                 }
                 HealthAccessRow()
@@ -667,7 +655,7 @@ struct TrialResults: View {
                     if !reactions.isEmpty { Text("Median reaction: " + String(reactions[reactions.count/2]) + " ms · " + String(reactions.count) + " tests") }
                 }
             }
-            ForEach((alarm.nights + alarm.diagnostics).sorted { ($0.armedAt ?? $0.earliest) > ($1.armedAt ?? $1.earliest) }) { n in
+            ForEach((alarm.nights + alarm.diagnostics.filter { !$0.isLegacyBatteryBaseline }).sorted { ($0.armedAt ?? $0.earliest) > ($1.armedAt ?? $1.earliest) }) { n in
                 Section(n.latest.formatted(date: .abbreviated, time: .omitted)) {
                     Text(n.diagnostic ?? n.arm.rawValue)
                     if let reason = n.reason { Text(reason) }
