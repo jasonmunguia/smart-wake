@@ -1,5 +1,9 @@
 # Smart Wake
 
+<p align="center">
+  <img src="Assets.xcassets/AppIcon.appiconset/Sunrise.png" alt="Smart Wake’s apricot sun rising over violet hills" width="192" height="192">
+</p>
+
 A standalone, local-only Apple Watch experiment for one person. Choose an earliest and latest wake time, 1–90 minutes apart. Tap **+** to create a window or tap a saved window’s time to edit it. Drag either handle on the [green arch](docs/wake-window-dial.png), or tap a handle and turn the physical Digital Crown. Each short mark represents one minute. Longer marks fall every five minutes. Turn the Crown to set **Earliest**, tap **Next** in the center of the arc, then turn it to set **Latest** and tap **Save**. A slow adjustment gives one wrist click per minute. Fast adjustments space the clicks so that feedback keeps up with your finger. Pressing the Crown takes you to the watch Home Screen. For a running alarm, choose **Turn off to edit** first. For longer windows, Smart Wake monitors the final 28 minutes so the deadline and alert fit within Apple’s 30-minute smart-alarm session. The app assigns one night at a time. Alarm sessions run only when you arm a window or start a daytime test. [Apple’s runtime limits](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
 
 ## First test on your watch
